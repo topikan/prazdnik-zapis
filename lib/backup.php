@@ -7,7 +7,8 @@ const BACKUP_STATUS = ['new' => 'Новая', 'confirmed' => 'Подтвержд
 // Таблица заявок агентства: CSV с разделителем «;» и BOM — Excel открывает её сразу с русскими буквами
 function orders_csv(array $a): string {
     $cfg = $a['cfg'];
-    $title = function (array $list, $id) { foreach ($list as $x) if (($x['id'] ?? null) === $id) return (string)($x['title'] ?? ''); return (string)$id; };
+    // названия тоже через $txt: «=…» в названии персонажа или повода не станет формулой в Excel
+    $title = function (array $list, $id) use (&$txt) { foreach ($list as $x) if (($x['id'] ?? null) === $id) return $txt((string)($x['title'] ?? '')); return $txt((string)$id); };
     $cell = function ($v): string { return '"' . str_replace('"', '""', (string)$v) . '"'; };
     // Текст, который ввёл клиент: если он начинается как формула, Excel её не выполнит
     $txt = function ($v): string { $v = (string)$v; return ($v !== '' && strpbrk($v[0], "=+-@\t\r") !== false) ? "'" . $v : $v; };

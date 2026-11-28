@@ -349,7 +349,7 @@ function normalize_config(array $c, array &$err): array {
     // Свои заголовки и подписи страницы записи; пусто — стандартный текст
     $tx = is_array($c['texts'] ?? null) ? $c['texts'] : [];
     $o['texts'] = [];
-    foreach (['heroTitle' => 60, 'heroAccent' => 60, 'heroLead' => 200, 'whoTitle' => 60, 'whoSub' => 120, 'progTitle' => 60, 'progSub' => 120, 'dateTitle' => 60, 'dateSub' => 120,
+    foreach (['occTitle' => 60, 'heroTitle' => 60, 'heroAccent' => 60, 'heroLead' => 200, 'whoTitle' => 60, 'whoSub' => 120, 'progTitle' => 60, 'progSub' => 120, 'dateTitle' => 60, 'dateSub' => 120,
         'extraTitle' => 60, 'extraSub' => 120, 'zoneTitle' => 60, 'contTitle' => 60, 'contSub' => 120] as $k => $max) { $v = $str($tx[$k] ?? '', $max); if ($v !== '') $o['texts'][$k] = $v; }
     // Портфолио: фото и видео агентства на странице записи. Файлы добавляются и убираются отдельными действиями.
     $pf = is_array($c['portfolio'] ?? null) ? $c['portfolio'] : [];

@@ -287,12 +287,18 @@
   var pfItems = [], lbIndex = 0;
   function renderPortfolio() {
     var pf = cfg.portfolio || {};
-    pfItems = (pf.items || []).filter(function (it) {
+    var all = (pf.items || []).filter(function (it) {
       return (it.t === "photo" && PF_PHOTO.test(it.src)) || (it.t === "video" && PF_VIDEO.test(it.src)) || (it.t === "embed" && PF_EMBED.test(it.src));
     });
-    // в демо показываем примерные фото, чтобы было видно, как выглядит блок
-    if (cfg.demo && !pfItems.length) pfItems = ["santa", "duo", "trio"].map(function (k) { return { t: "photo", src: "assets/img/demo/" + k + ".webp" }; });
-    var on = cfg.demo || (pf.enabled && pfItems.length);
+    // в демо показываем примерные фото (с Дедами Морозами — только в Новом году), чтобы было видно, как выглядит блок
+    if (cfg.demo && !all.length) all = ["santa", "duo", "trio"].map(function (k) { return { t: "photo", src: "assets/img/demo/" + k + ".webp", occ: ["ny"] }; });
+    // фото и видео повода: у кого отмечены поводы — только в них; поводы, которых уже нет, не считаются
+    var oc = curOcc(), ids = occList().map(function (o) { return o.id; });
+    pfItems = all.filter(function (it) {
+      var occ = (it.occ || []).filter(function (id) { return ids.indexOf(id) > -1; });
+      return !oc || !occ.length || occ.indexOf(oc.id) > -1;
+    });
+    var on = pfItems.length && (cfg.demo || pf.enabled);
     $("portfolio").hidden = !on;
     if (!on) return;
     $("pfTitle").textContent = pf.title || "Наши праздники";
@@ -729,7 +735,7 @@
     var form = $("order");
     form.addEventListener("change", function (e) {
       var t = e.target;
-      if (t.name === "occasion") { setOccasion(t.value); applyTheme(); renderAddons(); renderCharacters(); renderPrograms(); renderCalendar(); renderTimes(); renderBar(); }
+      if (t.name === "occasion") { setOccasion(t.value); applyTheme(); renderPortfolio(); renderAddons(); renderCharacters(); renderPrograms(); renderCalendar(); renderTimes(); renderBar(); }
       else if (t.name === "character") { state.character = t.value; fixProgram(); renderPrograms(); renderCalendar(); renderTimes(); renderBar(); }
       else if (t.name === "program") { state.program = t.value; renderCalendar(); renderTimes(); renderBar(); }
       else if (t.name === "time") { state.time = t.value; showError(null); renderBar(); }

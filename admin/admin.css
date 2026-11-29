@@ -620,3 +620,9 @@ select { max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; t
 .mx-cell.mx-na { opacity: .55; }
 .mx-cell.mx-na input::placeholder { font-size: 12px; }
 .o-occ { display: inline-block; margin-bottom: 4px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft, #EEF1F6); font-size: 12px; font-weight: 700; }
+
+/* портфолио: в каких поводах показывать */
+.pf-list .pf-occ { display: grid; gap: 4px; padding: 8px 10px; font-size: 12px; border-top: 1px solid var(--line, #E5E7EB); }
+.pf-list .pf-occ span, .pf-list .pf-occ small { color: var(--muted, #6B7280); }
+.pf-list .pf-occ label { display: flex; flex-direction: row; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 500; text-align: left; color: inherit; }
+.pf-list .pf-occ input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: none; }

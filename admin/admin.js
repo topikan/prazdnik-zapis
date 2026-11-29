@@ -705,7 +705,7 @@
       '<label class="row"><input type="checkbox" data-path="design.bannerImgOff"' + (D.bannerImgOff ? " checked" : "") + "> Не показывать картинку в баннере</label></div>" +
       "</div>" +
       '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Снег на странице записи (если снять галочку, снега не будет совсем)' +"</label></div><p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
-    var pfCard = '<div class="card" id="pfCard"><h2>Портфолио</h2><p class="muted">Фото и видео ваших праздников внизу страницы записи, листаются слайдером. До 20 фото и 5 видео. Видео — файлом MP4 до 50 МБ или ссылкой на ролик VK Видео и Rutube. Если указать категории (например «На дому», «Утренники»), клиент сможет переключать их кнопками.</p>' +
+    var pfCard = '<div class="card" id="pfCard"><h2>Портфолио</h2><p class="muted">Фото и видео ваших праздников внизу страницы записи, листаются слайдером. До 20 фото и 5 видео. Видео — файлом MP4 до 50 МБ или ссылкой на ролик VK Видео и Rutube. Если указать категории (например «На дому», «Утренники»), клиент сможет переключать их кнопками. Если поводов несколько, отметьте у фото, в каких его показывать: например, Деды Морозы — только в Новом году.</p>' +
       '<div class="fields"><label class="row wide"><input type="checkbox" data-path="portfolio.enabled"' + (getPath(cfg, "portfolio.enabled") ? " checked" : "") + "> Показывать портфолио на странице записи</label>" +
       '<label class="wide">Заголовок блока<input data-path="portfolio.title" maxlength="80" placeholder="Наши праздники" value="' + esc(getPath(cfg, "portfolio.title") || "") + '"></label></div>' +
       '<div class="no-dirty"><div class="acts pf-acts"><label class="btn ghost small file-btn">Добавить фото<input type="file" id="pfPhotos" accept="image/png,image/jpeg,image/webp" multiple hidden></label>' +
@@ -780,7 +780,7 @@
         '<div class="pf-cover-btns"><label class="pf-cover-up">' + (it.poster ? "Заменить" : "Своя обложка") + '<input type="file" accept="image/png,image/jpeg,image/webp" hidden data-pfposter="' + esc(it.src) + '"></label>' +
         (it.poster ? '<button type="button" class="pf-cover-del" data-pfposterdel="' + esc(it.src) + '">Убрать</button>' : "") + "</div></div>";
       return '<div class="pf-cell"><div class="pf-prev">' + prev + '</div>' + cover +
-        '<input class="pf-cat" list="pfCats" maxlength="30" placeholder="Категория" data-pfcat="' + esc(it.src) + '" value="' + esc(it.cat || "") + '" aria-label="Категория">' +
+        '<input class="pf-cat" list="pfCats" maxlength="30" placeholder="Категория" data-pfcat="' + esc(it.src) + '" value="' + esc(it.cat || "") + '" aria-label="Категория">' + pfOccHtml(it) +
         '<div class="pf-btns">' +
         '<button type="button" data-pfmove="-1" data-src="' + esc(it.src) + '" aria-label="Левее"' + (i ? "" : " disabled") + ">←</button>" +
         '<button type="button" data-pfmove="1" data-src="' + esc(it.src) + '" aria-label="Правее"' + (i < items.length - 1 ? "" : " disabled") + ">→</button>" +
@@ -788,6 +788,19 @@
     }).join("") + '<datalist id="pfCats">' + uniq(items.map(function (x) { return x.cat || ""; }).filter(Boolean)).map(function (c) { return '<option value="' + esc(c) + '">'; }).join("") + "</datalist>"
       : '<p class="muted">Пока пусто. Добавьте фото с праздников или видео.</p>';
   }
+  // в каких поводах показывать фото: галочки; ничего не отмечено — во всех
+  function pfOccHtml(it) {
+    var occ = (cfg.occasions || []).filter(function (o) { return !o.off; });
+    if (occ.length < 2) return "";
+    var on = it.occ || [];
+    return '<div class="pf-occ"><span>Показывать в:</span>' + occ.map(function (o) { return '<label><input type="checkbox" data-pfocc="' + esc(it.src) + '" value="' + esc(o.id) + '"' + (on.indexOf(o.id) > -1 ? " checked" : "") + "> " + esc(o.title) + "</label>"; }).join("") +
+      '<small>' + (on.length ? "" : "сейчас — во всех поводах") + "</small></div>";
+  }
+  document.addEventListener("change", function (e) {
+    var src = e.target.dataset && e.target.dataset.pfocc; if (!src) return;
+    var occ = [].filter.call(document.querySelectorAll("input[data-pfocc]"), function (i) { return i.dataset.pfocc === src && i.checked; }).map(function (i) { return i.value; });
+    api("portfolio_occ", { src: src, occ: occ }).then(function (r) { pfSet(r); flash(occ.length ? "Сохранено: показывается только в отмеченных поводах" : "Сохранено: показывается во всех поводах"); }).catch(function (err) { flash(err.message, true); });
+  }, true);
   function uniq(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); }
   // обложка видео и надписи на ней
   document.addEventListener("change", function (e) {

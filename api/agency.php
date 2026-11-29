@@ -51,6 +51,14 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions3')) {
     $a['cfg'] = $c;
     setting_set('demo_occasions3', ['at' => date('c')]);
 }
+// Демо, четвёртый шаг: загруженные фото портфолио (Деды Морозы) — только в Новом году
+if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
+    $c = $a['cfg'];
+    foreach ($c['portfolio']['items'] ?? [] as $i => $it) if (empty($it['occ'])) $c['portfolio']['items'][$i]['occ'] = ['ny'];
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_occasions4', ['at' => date('c')]);
+}
 $cfg = $a['cfg'];
 unset($cfg['telegram'], $cfg['notify'], $cfg['backup']); // служебное: почта и пароль копий посетителям не показываются
 if (billing_closed($a) && !$preview) {

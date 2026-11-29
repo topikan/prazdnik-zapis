@@ -264,6 +264,8 @@ function normalize_config(array $c, array &$err): array {
         if ($oc['title'] === '') { $err[] = 'У повода нет названия'; continue; }
         if (($oc['from'] === '') !== ($oc['to'] === '')) $err[] = "Повод «{$oc['title']}»: укажите обе даты показа или ни одной";
         if (($x['from'] ?? '') !== '' && $oc['from'] === '' || ($x['to'] ?? '') !== '' && $oc['to'] === '') $err[] = "Повод «{$oc['title']}»: даты показа в виде ДД.ММ, например 01.12";
+        // свой баннер внизу страницы для этого повода; пусто — общий баннер
+        if (($bt = $str($x['bannerTitle'] ?? '', 80)) !== '') { $oc['bannerTitle'] = $bt; $oc['bannerText'] = $str($x['bannerText'] ?? '', 200); }
         if (!empty($x['winter'])) $oc['winter'] = true; // зимнее оформление: снег, зимний фон, Дед Мороз
         if (!empty($x['off'])) $oc['off'] = true;
         elseif (!$oc['chars'] || !$oc['progs']) $err[] = "Повод «{$oc['title']}»: отметьте хотя бы одного персонажа и одну программу";

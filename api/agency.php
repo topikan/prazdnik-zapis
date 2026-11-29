@@ -40,6 +40,17 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions2')) {
     $a['cfg'] = $c;
     setting_set('demo_occasions2', ['at' => date('c')]);
 }
+// Демо, третий шаг: у Нового года и дня рождения свои баннеры
+if ($a['slug'] === 'demo' && !setting_get('demo_occasions3')) {
+    $c = $a['cfg'];
+    foreach ($c['occasions'] ?? [] as $i => $oc) {
+        if (($oc['id'] ?? '') === 'ny') $c['occasions'][$i] += ['bannerTitle' => 'Подарите детям настоящий Новый год!', 'bannerText' => 'Забронируйте визит Деда Мороза и создайте волшебство в каждом доме.'];
+        if (($oc['id'] ?? '') === 'dr') $c['occasions'][$i] += ['bannerTitle' => 'Подарите ребёнку праздник, который он запомнит', 'bannerText' => 'Аниматоры приедут к вам домой с играми, квестом и шоу мыльных пузырей.'];
+    }
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_occasions3', ['at' => date('c')]);
+}
 $cfg = $a['cfg'];
 unset($cfg['telegram'], $cfg['notify'], $cfg['backup']); // служебное: почта и пароль копий посетителям не показываются
 if (billing_closed($a) && !$preview) {

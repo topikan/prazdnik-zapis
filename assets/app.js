@@ -250,7 +250,7 @@
     var ownPerson = own && IMG_RE.test(cfg.heroPerson || "");
     person.classList.toggle("own", ownPerson);
     hero.classList.toggle("theme-plain", !w);
-    if (window.bpSnowMode) window.bpSnowMode(w ? dz.snow : "off");
+    if (window.bpSnowMode) window.bpSnowMode(dz.snow); // снег и конфетти — одна настройка: показывать или нет
     if (ownPerson) { person.src = cfg.heroPerson; person.classList.remove("girl"); }
     else { person.src = w ? "assets/img/santa.webp" : "assets/img/girl.webp"; person.classList.toggle("girl", !w); }
     if (!T.heroTitle) $("tHeroTitle").textContent = w ? "Дед Мороз" : "Праздник";
@@ -263,7 +263,9 @@
   // Баннер внизу: текст, кнопку и ссылку агентство задаёт в кабинете; без заголовка баннера нет
   function renderBanner(w) {
     // в демо баннер ведёт на главную сервиса; у агентств — их текст и ссылка (или баннера нет)
-    var b = cfg.banner || (cfg.demo ? { title: "Посмотрите наше портфолио в Instagram", text: "Реальные праздники, наши Деды Морозы в деле и отзывы родителей.", button: "Смотреть в Instagram", link: "none" } : {});
+    // у повода может быть свой баннер: его заголовок и текст, кнопка и ссылка — общие
+    var oc = curOcc();
+    var b = oc && oc.bannerTitle ? { title: oc.bannerTitle, text: oc.bannerText || "", button: (cfg.banner || {}).button, link: (cfg.banner || {}).link } : cfg.banner || (cfg.demo ? { title: "Посмотрите наше портфолио в Instagram", text: "Реальные праздники, наши Деды Морозы в деле и отзывы родителей.", button: "Смотреть в Instagram", link: "none" } : {});
     var title = b.title == null ? (w === false ? "Подарите ребёнку настоящий праздник!" : "Подарите детям настоящий Новый год!") : b.title;
     $("banner").hidden = !title;
     if (!title) return;

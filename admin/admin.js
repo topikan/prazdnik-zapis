@@ -424,7 +424,7 @@
       return "";
     }
     function summary(r) {
-      var texts = fields.filter(isTextField), first = texts[0];
+      var texts = fields.filter(function (f) { return isTextField(f) && !f.noSub; }), first = texts[0];
       var head = first ? r[first.k] : "";
       var sub = texts.slice(1).map(function (f) { return r[f.k]; }).filter(Boolean).join(" · ");
       var range = fields.some(function (f) { return f.k === "from"; }) && fields.some(function (f) { return f.k === "to"; });
@@ -536,6 +536,8 @@
     ed.occasions = rowsEditor("Поводы", "Например, «Новый год» и «День рождения». Клиент сначала выбирает повод и видит только его персонажей и программы. Если повод один или их нет, выбора повода на странице не будет. Даты показа — каждый год, например 01.12 — 15.01; пусто — круглый год.", cfg.occasions,
       [{ k: "title", label: "Название", ph: "Например, «День рождения»" }, { k: "from", label: "Показывать с (ДД.ММ)", type: "md", ph: "01.12", short: "С" }, { k: "to", label: "по (ДД.ММ)", type: "md", ph: "15.01", short: "По" },
        { k: "winter", label: "Зимнее оформление: снег, зимний фон и Дед Мороз на первом экране", short: "Оформление", on: "зимнее", type: "check" },
+       { k: "bannerTitle", label: "Свой баннер внизу страницы: заголовок (пусто — общий баннер)", ph: "Например, «Подарите ребёнку настоящий праздник!»", noSub: 1, long: 1 },
+       { k: "bannerText", label: "Текст баннера этого повода", noSub: 1, long: 1 },
        { k: "chars", label: "Кто приезжает на этот повод", short: "Кто", type: "checks", options: named(ed.characters) }, { k: "progs", label: "Программы этого повода", short: "Программы", type: "checks", options: named(ed.programs) },
        { k: "addons", label: "Дополнительные услуги этого повода (ничего не отмечено — все)", short: "Допы", none: "все", type: "checks", options: function () { return (ed.addons ? ed.addons.get() : cfg.addons || []).map(function (x) { return [x.id, x.title]; }); } }],
       function () { return { id: uid("o"), title: "", chars: [], progs: [], from: "", to: "" }; }, 12, { icon: "e-star", add: "Добавить повод", toggle: 1 });

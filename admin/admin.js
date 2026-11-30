@@ -382,7 +382,7 @@
     if (f.type === "mult") return "×" + String(v).replace(".", ",");
     if (f.type === "date") return isoToRu(v);
     if (f.type === "number") return /₽/.test(f.label) ? rub(+v) : f.k === "minutes" ? v + " мин" : String(v);
-    if (f.type === "checks") { if (!v.length) return f.none || "не выбраны"; var names = (f.options() || []).filter(function (o) { return v.indexOf(o[0]) > -1; }).map(function (o) { return o[1] || "без названия"; }); return names.length > 2 ? names.slice(0, 2).join(", ") + " и ещё " + (names.length - 2) : names.join(", "); }
+    if (f.type === "checks") { if (!v.length) return f.none || "не выбраны"; if (f.allText && v.length === f.options().length) return f.allText; var names = (f.options() || []).filter(function (o) { return v.indexOf(o[0]) > -1; }).map(function (o) { return o[1] || "без названия"; }); return names.length > 2 ? names.slice(0, 2).join(", ") + " и ещё " + (names.length - 2) : names.join(", "); }
     if (f.type === "check") return v ? (f.on || "да") : "";
     return String(v);
   }
@@ -408,8 +408,9 @@
       var step = f.type === "mult" ? ' step="0.05" min="0.1"' : f.type === "percent" ? ' step="1" min="0" max="100"' : f.type === "number" ? ' step="1" min="0"' : "";
       return '<input type="' + type + '"' + step + ' data-i="' + i + '" data-k="' + f.k + '" value="' + esc(v == null ? "" : v) + '"' + (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ">";
     }
+    function shown(f) { return !f.hidden || !f.hidden(); }
     function form(r, i) {
-      return '<div class="re-form">' + fields.map(function (f) {
+      return '<div class="re-form">' + fields.filter(shown).map(function (f) {
         if (f.type === "photo") return '<div class="re-photo"><span class="re-label">' + esc(f.label) + "</span>" + input(f, r, i) + "</div>";
         if (f.type === "checks") return '<div class="wide re-checkbox"><span class="re-label">' + esc(f.label) + "</span>" + input(f, r, i) + "</div>";
         if (f.type === "check") return '<label class="row wide">' + input(f, r, i) + " " + esc(f.label) + "</label>";
@@ -428,11 +429,12 @@
       var head = first ? r[first.k] : "";
       var sub = texts.slice(1).map(function (f) { return r[f.k]; }).filter(Boolean).join(" · ");
       var range = fields.some(function (f) { return f.k === "from"; }) && fields.some(function (f) { return f.k === "to"; });
-      var chips = fields.filter(function (f) { return !isTextField(f) && f.type !== "photo" && !f.noChip && !(range && f.k === "to"); }).map(function (f) {
+      var chips = fields.filter(function (f) { return shown(f) && !isTextField(f) && f.type !== "photo" && !f.noChip && !(range && f.k === "to"); }).map(function (f) {
         if (range && f.k === "from" && f.type === "md") return '<span class="re-chip">Даты: <b>' + (r.from && r.to ? esc(r.from) + " — " + esc(r.to) + ", каждый год" : "круглый год") + "</b></span>";
         if (range && f.k === "from") return '<span class="re-chip">Даты: <b>' + esc(isoToRu(r.from)) + (r.to && r.to !== r.from ? " — " + esc(isoToRu(r.to)) : "") + "</b></span>";
         var t = fieldText(f, r[f.k]); return t ? '<span class="re-chip">' + esc(f.short || f.label) + ": <b>" + esc(t) + "</b></span>" : "";
       }).join("");
+      if (opts.extraChips) chips += opts.extraChips(r);
       var status = opts.toggle ? '<span class="re-status' + (r.off ? " is-off" : "") + '">' + (r.off ? "Скрыт" : "Активен") + "</span>" : "";
       return thumb(r) + '<div class="re-text"><b class="' + (head ? "" : "re-empty") + '">' + esc(head || "Без названия") + "</b>" + (sub ? '<span class="re-sub">' + esc(sub) + "</span>" : "") + ((chips || status) ? '<span class="re-chips">' + chips + status + "</span>" : "") + "</div>";
     }
@@ -450,11 +452,13 @@
         '<div class="ed-title"><h2>' + esc(title) + "</h2>" + (hint ? '<p class="muted">' + esc(hint) + "</p>" : "") + "</div>" +
         (max === 0 || (max && data.length >= max) ? "" : '<button type="button" class="btn ghost small add"><svg aria-hidden="true"><use href="#i-plus"/></svg>' + esc(addBtn) + "</button>") + "</div>";
       if (max === 0) { box.innerHTML = head + data.map(function (r, i) { return form(r, i); }).join(""); autosize(box); return; }
+      var vis = opts.visible || function () { return true; }, nVis = data.filter(function (r) { return vis(r); }).length;
       box.innerHTML = head + '<div class="re-list">' + data.map(function (r, i) {
+        if (!vis(r) && !open[i]) return "";
         if (open[i]) return '<div class="re-item is-open">' + form(r, i) + '<div class="re-acts"><button type="button" class="btn small" data-done="' + i + '">Готово</button><button type="button" class="btn danger small" data-del="' + i + '">Удалить</button></div></div>';
         return '<div class="re-item' + (r.off ? " is-off" : "") + '" draggable="true" data-row="' + i + '">' + (data.length > 1 ? '<span class="re-drag" title="Перетащите, чтобы поменять порядок"><svg aria-hidden="true"><use href="#i-grip"/></svg></span>' : "") + summary(r) +
           '<div class="re-acts"><button type="button" class="btn ghost small" data-edit="' + i + '">Изменить</button><span class="re-more"><button type="button" class="re-dots" data-menu="' + i + '" aria-label="Ещё действия" aria-expanded="' + (menu === i) + '">⋯</button>' + (menu === i ? menuHtml(i) : "") + "</span></div></div>";
-      }).join("") + "</div>" + (data.length ? "" : '<p class="ed-empty">Пока ничего нет</p>') +
+      }).join("") + "</div>" + (nVis ? "" : '<p class="ed-empty">' + (data.length ? "В этом поводе пока ничего нет" : "Пока ничего нет") + "</p>") +
         (max && data.length >= max ? "" : '<button type="button" class="btn ghost small add add-bottom"><svg aria-hidden="true"><use href="#i-plus"/></svg>' + esc(addBtn) + "</button>");
       autosize(box);
     }
@@ -525,22 +529,37 @@
   var ed = {};
   function renderPrices() {
     var root = $("pricesForm"); root.innerHTML = "";
-    ed.characters = rowsEditor("Кто приедет", "Составы, которые выбирает клиент. Фото лучше квадратное, персонажи крупно. «Бейдж» — плашка на карточке, например «Чаще всего выбирают».", cfg.characters,
-      [{ k: "photo", label: "Фото", type: "photo" }, { k: "title", label: "Название" }, { k: "note", label: "Подпись" }, { k: "icon", label: "Если нет фото", type: "select", noChip: 1, options: [["santa", "Иконка: Дед Мороз"], ["duo", "Иконка: Дед Мороз и Снегурочка"], ["trio", "Иконка: трио со Снеговиком"], ["party", "Иконка: аниматор в колпаке"], ["hero", "Иконка: супергерой"], ["pair", "Иконка: два аниматора"], ["logo", "Без иконки — ваш логотип"]] },
-       { k: "pos", label: "Какую часть фото показывать", type: "select", noChip: 1, options: [["0", "Верх (лицо сверху)"], ["25", "Выше середины"], ["", "Середину"], ["75", "Ниже середины"], ["100", "Низ"]] }, { k: "badge", label: "Бейдж" }],
-      function () { return { id: uid("c"), title: "", note: "", icon: "santa", badge: "" }; }, null, { icon: "e-star", add: "Добавить персонажа", toggle: 1, thumb: "photo" });
-    ed.programs = rowsEditor("Программы", "Длительность в минутах влияет на то, сколько часов займёт визит вместе с дорогой.", cfg.programs,
-      [{ k: "title", label: "Название" }, { k: "note", label: "Что входит" }, { k: "minutes", label: "Длительность, минут", short: "Длительность", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: [["gift", "Подарок"], ["tree", "Ёлка"], ["ball", "Диско-шар"], ["cake", "Торт"], ["balloon", "Шарик"], ["star", "Звезда"], ["music", "Музыка"], ["own", "Своя картинка (загрузите ниже)"], ["none", "Без картинки"]] }, { k: "img", label: "Своя картинка", type: "photo", kind: "prog" }],
-      function () { return { id: uid("p"), title: "", minutes: 30, note: "", icon: "tree" }; }, null, { icon: "e-prog", add: "Добавить программу", toggle: 1, thumb: "icon", grid: 1 });
-    var named = function (list) { return function () { return list.get().map(function (x) { return [x.id, x.title + (x.off ? " (скрыт)" : "")]; }); }; };
-    ed.occasions = rowsEditor("Поводы", "Например, «Новый год» и «День рождения». Клиент сначала выбирает повод и видит только его персонажей и программы. Если повод один или их нет, выбора повода на странице не будет. Даты показа — каждый год, например 01.12 — 15.01; пусто — круглый год.", cfg.occasions,
+    // Поводы хранят списки персонажей, программ и допов; в кабинете наоборот — у каждого персонажа отмечено, в каких поводах он есть
+    var occ0 = clone(cfg.occasions || []), filterOcc = "";
+    function withOcc(list, key) {
+      return clone(list || []).map(function (x) {
+        x._occ = occ0.filter(function (o) { if (key === "addons") return !o.noAddons && (!(o.addons || []).length || o.addons.indexOf(x.id) > -1); return (o[key] || []).indexOf(x.id) > -1; }).map(function (o) { return o.id; });
+        return x;
+      });
+    }
+    var occOpts = function () { return ed.occasions.get().map(function (o) { return [o.id, o.title || "Без названия"]; }); };
+    var hasOcc = function () { return ed.occasions.get().length > 0; };
+    var occField = function (what) { return { k: "_occ", label: "В каких поводах " + what, short: "Поводы", type: "checks", none: "ни в одном — клиент не увидит", allText: "во всех", options: occOpts, hidden: function () { return !hasOcc(); } }; };
+    var inFilter = function (r) { return !filterOcc || (r._occ || []).indexOf(filterOcc) > -1; };
+    var newOcc = function () { return filterOcc ? [filterOcc] : ed.occasions.get().length === 1 ? [ed.occasions.get()[0].id] : []; };
+    var THEME_OPTS = [["classic", "Классическое — без привязки к празднику"], ["winter", "Новый год — снег, зимний фон, Дед Мороз"], ["birthday", "День рождения — конфетти, девочка с подарками"], ["graduation", "Выпускной — звёзды и золото"], ["spring", "Весна, 8 Марта — лепестки"], ["halloween", "Хэллоуин — осенние листья"]];
+    ed.occasions = rowsEditor("Поводы", "Например, «Новый год» и «День рождения». Клиент сначала выбирает повод и видит только его персонажей, программы и допы — их поводы отмечаются ниже, у каждого персонажа и программы. Даты показа — каждый год, например 01.12 — 15.01; пусто — круглый год.", (cfg.occasions || []).map(function (o) { o = clone(o); if (!o.theme) o.theme = o.winter ? "winter" : "birthday"; return o; }),
       [{ k: "title", label: "Название", ph: "Например, «День рождения»" }, { k: "from", label: "Показывать с (ДД.ММ)", type: "md", ph: "01.12", short: "С" }, { k: "to", label: "по (ДД.ММ)", type: "md", ph: "15.01", short: "По" },
-       { k: "winter", label: "Зимнее оформление: снег, зимний фон и Дед Мороз на первом экране", short: "Оформление", on: "зимнее", type: "check" },
+       { k: "theme", label: "Оформление первого экрана", short: "Оформление", type: "select", options: THEME_OPTS },
        { k: "bannerTitle", label: "Свой баннер внизу страницы: заголовок (пусто — общий баннер)", ph: "Например, «Подарите ребёнку настоящий праздник!»", noSub: 1, long: 1 },
-       { k: "bannerText", label: "Текст баннера этого повода", noSub: 1, long: 1 },
-       { k: "chars", label: "Кто приезжает на этот повод", short: "Кто", type: "checks", options: named(ed.characters) }, { k: "progs", label: "Программы этого повода", short: "Программы", type: "checks", options: named(ed.programs) },
-       { k: "addons", label: "Дополнительные услуги этого повода (ничего не отмечено — все)", short: "Допы", none: "все", type: "checks", options: function () { return (ed.addons ? ed.addons.get() : cfg.addons || []).map(function (x) { return [x.id, x.title]; }); } }],
-      function () { return { id: uid("o"), title: "", chars: [], progs: [], from: "", to: "" }; }, 12, { icon: "e-star", add: "Добавить повод", toggle: 1 });
+       { k: "bannerText", label: "Текст баннера этого повода", noSub: 1, long: 1 }],
+      function () { return { id: uid("o"), title: "", from: "", to: "", theme: "classic" }; }, 12,
+      { icon: "e-star", add: "Добавить повод", toggle: 1, extraChips: function (o) {
+        var n = function (e) { return e ? e.get().filter(function (x) { return (x._occ || []).indexOf(o.id) > -1; }).length : 0; };
+        return '<span class="re-chip">Персонажей: <b>' + n(ed.characters) + '</b></span><span class="re-chip">Программ: <b>' + n(ed.programs) + "</b></span>";
+      } });
+    ed.characters = rowsEditor("Кто приедет", "Составы, которые выбирает клиент. Фото лучше квадратное, персонажи крупно. «Бейдж» — плашка на карточке, например «Чаще всего выбирают».", withOcc(cfg.characters, "chars"),
+      [{ k: "photo", label: "Фото", type: "photo" }, { k: "title", label: "Название" }, { k: "note", label: "Подпись" }, { k: "icon", label: "Если нет фото", type: "select", noChip: 1, options: [["santa", "Иконка: Дед Мороз"], ["duo", "Иконка: Дед Мороз и Снегурочка"], ["trio", "Иконка: трио со Снеговиком"], ["party", "Иконка: аниматор в колпаке"], ["hero", "Иконка: супергерой"], ["pair", "Иконка: два аниматора"], ["logo", "Без иконки — ваш логотип"]] },
+       { k: "pos", label: "Какую часть фото показывать", type: "select", noChip: 1, options: [["0", "Верх (лицо сверху)"], ["25", "Выше середины"], ["", "Середину"], ["75", "Ниже середины"], ["100", "Низ"]] }, { k: "badge", label: "Бейдж" }, occField("он приезжает")],
+      function () { return { id: uid("c"), title: "", note: "", icon: "santa", badge: "", _occ: newOcc() }; }, null, { icon: "e-star", add: "Добавить персонажа", toggle: 1, thumb: "photo", visible: inFilter });
+    ed.programs = rowsEditor("Программы", "Длительность в минутах влияет на то, сколько часов займёт визит вместе с дорогой.", withOcc(cfg.programs, "progs"),
+      [{ k: "title", label: "Название" }, { k: "note", label: "Что входит" }, { k: "minutes", label: "Длительность, минут", short: "Длительность", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: [["gift", "Подарок"], ["tree", "Ёлка"], ["ball", "Диско-шар"], ["cake", "Торт"], ["balloon", "Шарик"], ["star", "Звезда"], ["music", "Музыка"], ["own", "Своя картинка (загрузите ниже)"], ["none", "Без картинки"]] }, { k: "img", label: "Своя картинка", type: "photo", kind: "prog" }, occField("её показывать")],
+      function () { return { id: uid("p"), title: "", minutes: 30, note: "", icon: "tree", _occ: newOcc() }; }, null, { icon: "e-prog", add: "Добавить программу", toggle: 1, thumb: "icon", grid: 1, visible: inFilter });
     var occLinks = document.createElement("p"); occLinks.className = "muted occ-links";
     function drawOccLinks() {
       var l = ed.occasions.get().filter(function (o) { return !o.off && o.title; });
@@ -548,18 +567,32 @@
       occLinks.innerHTML = l.length > 1 ? "Ссылки сразу на повод, например для рекламы: " + l.map(function (o) { return "<b>" + esc(o.title) + "</b> — " + esc(base + "?o=" + o.id); }).join("; ") + ". Основная ссылка открывает первый повод со свободными днями." : "";
     }
     ed.occasions.appendChild(occLinks); drawOccLinks();
-    ed.occasions.addEventListener("changed", function () { drawOccLinks(); drawMatrix(); });
+    // переключатель: показать персонажей, программы, допы и цены одного повода
+    var bar = document.createElement("div"); bar.className = "occ-filter";
+    function drawBar() {
+      var l = ed.occasions.get();
+      if (filterOcc && !l.some(function (o) { return o.id === filterOcc; })) filterOcc = "";
+      bar.hidden = l.length < 1;
+      bar.innerHTML = '<span>Показать:</span>' + [["", "Все"]].concat(l.map(function (o) { return [o.id, o.title || "Без названия"]; })).map(function (o) { return '<button type="button" class="occ-f' + (filterOcc === o[0] ? " is-on" : "") + '" data-f="' + esc(o[0]) + '">' + esc(o[1]) + "</button>"; }).join("");
+    }
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-f]"); if (!b) return;
+      filterOcc = b.dataset.f; drawBar(); [ed.characters, ed.programs, ed.addons].forEach(function (x) { x.redraw(); }); drawMatrix();
+    });
+    function occChanged() { drawOccLinks(); drawBar(); [ed.characters, ed.programs, ed.addons].forEach(function (x) { if (x) x.redraw(); }); drawMatrix(); }
+    ed.occasions.addEventListener("changed", occChanged);
     [ed.characters, ed.programs].forEach(function (x) { x.addEventListener("changed", function () { ed.occasions.redraw(); ed.occasions.appendChild(occLinks); }); });
     var matrix = document.createElement("div"); matrix.className = "card ed matrix";
     // с поводами цена нужна только на сочетания, которые клиент может выбрать
     function needed(cid, pid) {
       var oc = ed.occasions.get().filter(function (o) { return !o.off; });
       if (!oc.length) return true;
-      return oc.some(function (o) { return (o.chars || []).indexOf(cid) > -1 && (o.progs || []).indexOf(pid) > -1; });
+      var c = find(ed.characters.get(), cid), p = find(ed.programs.get(), pid);
+      return oc.some(function (o) { return c && p && (c._occ || []).indexOf(o.id) > -1 && (p._occ || []).indexOf(o.id) > -1; });
     }
     var prices = clone(cfg.prices || {});
     function drawMatrix() {
-      var chs = ed.characters.get(), prs = ed.programs.get();
+      var chs = ed.characters.get().filter(inFilter), prs = ed.programs.get().filter(inFilter);
       matrix.innerHTML = '<div class="ed-head"><span class="ed-ico"><svg aria-hidden="true"><use href="#e-tag"/></svg></span><div class="ed-title"><h2>Базовые цены</h2><p class="muted">Цена в обычный день, без наценок. Наценки по датам и спросу добавятся сверху.' + (ed.occasions.get().some(function (o) { return !o.off; }) ? " Серые клетки — сочетания, которых нет ни в одном поводе: цену там можно не указывать." : "") + '</p></div><a class="btn ghost small" href="#ed-rules"><svg aria-hidden="true"><use href="#e-up"/></svg>Наценки</a></div>' +
         '<div class="mx">' + chs.map(function (c) {
           var ph = /^uploads\//.test(c.photo || "") ? '<img src="../' + esc(c.photo) + '" alt="">' : '<svg aria-hidden="true"><use href="#e-kids"/></svg>';
@@ -592,21 +625,29 @@
     ed.promo = rowsEditor("Скидка за раннее бронирование", "Действует для заказов, оформленных до указанной даты. Если скидка не нужна, удалите строку.", cfg.promo ? [cfg.promo] : [],
       [{ k: "text", label: "Текст для клиента", ph: "Например, «Скидка за раннюю бронь»" }, { k: "percent", label: "Скидка, %", short: "Скидка, %", type: "number", num: 1 }, { k: "until", label: "Для заказов до", type: "date" }],
       function () { return { percent: 10, until: cfg.season.start, text: "" }; }, 1, { icon: "e-tag", add: "Добавить скидку" });
-    ed.addons = rowsEditor("Дополнительные услуги", "Все картинки в одном стиле, выберите подходящую.", cfg.addons,
-      [{ k: "title", label: "Название" }, { k: "note", label: "Подпись" }, { k: "price", label: "Цена, ₽", short: "Цена", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: ADDON_ICONS }],
-      function () { return { id: uid("a"), title: "", note: "", price: 1000, icon: "star" }; }, null, { icon: "e-gift", add: "Добавить услугу", toggle: 1 });
+    ed.addons = rowsEditor("Дополнительные услуги", "Все картинки в одном стиле, выберите подходящую.", withOcc(cfg.addons, "addons"),
+      [{ k: "title", label: "Название" }, { k: "note", label: "Подпись" }, { k: "price", label: "Цена, ₽", short: "Цена", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: ADDON_ICONS }, occField("её предлагать")],
+      function () { return { id: uid("a"), title: "", note: "", price: 1000, icon: "star", _occ: newOcc() }; }, null, { icon: "e-gift", add: "Добавить услугу", toggle: 1, visible: inFilter });
     ed.zones = rowsEditor("Куда ехать", "Первая строка выбрана по умолчанию.", cfg.zones,
       [{ k: "title", label: "Название" }, { k: "price", label: "Доплата, ₽", short: "Доплата", type: "number", num: 1 }], function () { return { id: uid("z"), title: "", price: 0 }; }, null, { icon: "e-car", add: "Добавить район" });
 
-    ed.addons.addEventListener("changed", function () { ed.occasions.redraw(); ed.occasions.appendChild(occLinks); });
-    [ed.occasions, ed.characters, ed.programs, matrix, ed.kids, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
+    drawBar(); ed.occasions.redraw(); ed.occasions.appendChild(occLinks);
+    [ed.occasions, bar, ed.characters, ed.programs, matrix, ed.kids, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
   }
   $("savePrices").addEventListener("click", function () {
     var c = clone(cfg);
-    c.characters = ed.characters.get(); c.programs = ed.programs.get(); c.prices = ed.matrix.get();
-    c.occasions = ed.occasions.get();
+    var strip = function (l) { return l.map(function (x) { x = clone(x); delete x._occ; return x; }); };
+    var inO = function (l, id) { return l.filter(function (x) { return (x._occ || []).indexOf(id) > -1; }).map(function (x) { return x.id; }); };
+    var chs = ed.characters.get(), prs = ed.programs.get(), ads = ed.addons.get();
+    c.occasions = ed.occasions.get().map(function (o) {
+      o = clone(o); delete o.winter; delete o.noAddons;
+      o.chars = inO(chs, o.id); o.progs = inO(prs, o.id); o.addons = inO(ads, o.id);
+      if (!o.addons.length && ads.length) o.noAddons = true;   // у повода нет допов вообще
+      return o;
+    });
+    c.characters = strip(chs); c.programs = strip(prs); c.prices = ed.matrix.get();
     c.kids = ed.kids.get()[0] || c.kids; c.dateRules = ed.dateRules.get(); c.timeRules = ed.timeRules.get();
-    c.demandPricing = ed.demand.get(); c.addons = ed.addons.get(); c.zones = ed.zones.get();
+    c.demandPricing = ed.demand.get(); c.addons = strip(ads); c.zones = ed.zones.get();
     var p = ed.promo.get()[0]; if (p && p.percent) c.promo = p; else delete c.promo;
     save(c);
   });

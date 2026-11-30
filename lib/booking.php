@@ -155,6 +155,7 @@ function occasion_has_date(array $oc, string $date): bool {
     $x = (int)substr($date, 5, 2) * 100 + (int)substr($date, 8, 2);
     return $f <= $t ? ($x >= $f && $x <= $t) : ($x >= $f || $x <= $t);
 }
+const OCCASION_THEMES = ['classic', 'winter', 'birthday', 'graduation', 'spring', 'halloween'];
 function visible_occasions(array $cfg): array {
     return array_values(array_filter($cfg['occasions'] ?? [], function ($x) { return empty($x['off']); }));
 }
@@ -261,14 +262,17 @@ function normalize_config(array $c, array &$err): array {
         // доп. услуги повода; ничего не отмечено — показываются все
         $adds = array_values(array_intersect(array_unique(array_filter((array)($x['addons'] ?? []), 'is_string')), $addonIds));
         if ($adds) $oc['addons'] = $adds;
+        elseif (!empty($x['noAddons'])) $oc['noAddons'] = true; // у повода нет доп. услуг совсем
         if ($oc['title'] === '') { $err[] = 'У повода нет названия'; continue; }
         if (($oc['from'] === '') !== ($oc['to'] === '')) $err[] = "Повод «{$oc['title']}»: укажите обе даты показа или ни одной";
         if (($x['from'] ?? '') !== '' && $oc['from'] === '' || ($x['to'] ?? '') !== '' && $oc['to'] === '') $err[] = "Повод «{$oc['title']}»: даты показа в виде ДД.ММ, например 01.12";
         // свой баннер внизу страницы для этого повода; пусто — общий баннер
         if (($bt = $str($x['bannerTitle'] ?? '', 80)) !== '') { $oc['bannerTitle'] = $bt; $oc['bannerText'] = $str($x['bannerText'] ?? '', 200); }
-        if (!empty($x['winter'])) $oc['winter'] = true; // зимнее оформление: снег, зимний фон, Дед Мороз
+        // оформление первого экрана; старые поводы: «зимнее» галочкой или праздничное (как у дня рождения)
+        $oc['theme'] = in_array($x['theme'] ?? '', OCCASION_THEMES, true) ? $x['theme'] : (!empty($x['winter']) ? 'winter' : 'birthday');
+        if ($oc['theme'] === 'winter') $oc['winter'] = true; // для «своих фото только у зимних поводов»
         if (!empty($x['off'])) $oc['off'] = true;
-        elseif (!$oc['chars'] || !$oc['progs']) $err[] = "Повод «{$oc['title']}»: отметьте хотя бы одного персонажа и одну программу";
+        elseif (!$oc['chars'] || !$oc['progs']) $err[] = "Повод «{$oc['title']}»: в нём нет персонажей или программ — отметьте этот повод хотя бы у одного персонажа и одной программы";
         $o['occasions'][] = $oc;
     }
     if ($o['occasions'] && !array_filter($o['occasions'], function ($x) { return empty($x['off']); })) $err[] = 'Хотя бы один повод должен быть показан на странице';

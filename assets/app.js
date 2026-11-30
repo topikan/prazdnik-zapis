@@ -67,7 +67,7 @@
     var x = +date.slice(5, 7) * 100 + +date.slice(8, 10);
     return f <= t ? x >= f && x <= t : x >= f || x <= t;
   }
-  function addonsNow() { var oc = curOcc(); return cfg.addons.filter(function (a) { return !oc || !oc.addons || !oc.addons.length || oc.addons.indexOf(a.id) > -1; }); }
+  function addonsNow() { var oc = curOcc(); if (oc && oc.noAddons) return []; return cfg.addons.filter(function (a) { return !oc || !oc.addons || !oc.addons.length || oc.addons.indexOf(a.id) > -1; }); }
   function hasPrice(c, p) { return !!(cfg.prices[c] && cfg.prices[c][p] != null); }
   // персонажи и программы, которые можно выбрать сейчас
   function chars() { var oc = curOcc(); return cfg.characters.filter(function (c) { return !oc || oc.chars.indexOf(c.id) > -1; }); }
@@ -239,7 +239,14 @@
   }
   // Оформление под повод: зимнее (снег, зимний фон, Дед Мороз) или праздничное на весь год.
   // Свои картинки агентства не трогаем; стандартные тексты меняются, только если агентство не задало свои.
-  function isWinter() { var l = occList(); if (!l.length) return true; var oc = curOcc(); return !!(oc && oc.winter); }
+  // оформление повода: зимнее, день рождения, выпускной, весна, хэллоуин или классическое без привязки
+  var THEMES = ["classic", "winter", "birthday", "graduation", "spring", "halloween"];
+  function themeNow() {
+    var l = occList(); if (!l.length) return "winter";
+    var oc = curOcc(); if (!oc) return "classic";
+    return THEMES.indexOf(oc.theme) > -1 ? oc.theme : oc.winter ? "winter" : "birthday";
+  }
+  function isWinter() { return themeNow() === "winter"; }
   function applyTheme() {
     var w = isWinter(), dz = cfg.design || {}, T = cfg.texts || {}, hero = $("hero"), person = $("heroSanta");
     var IMG_RE = /^uploads\/heroes\/[a-z0-9-]+\.(webp|png|jpe?g)$/;
@@ -249,10 +256,13 @@
     hero.classList.toggle("custom", bg); hero.style.backgroundImage = bg ? "url(" + cfg.heroImage + ")" : "";
     var ownPerson = own && IMG_RE.test(cfg.heroPerson || "");
     person.classList.toggle("own", ownPerson);
-    hero.classList.toggle("theme-plain", !w);
+    var th = themeNow();
+    THEMES.forEach(function (t) { hero.classList.toggle("theme-" + t, t === th); });
     if (window.bpSnowMode) window.bpSnowMode(dz.snow); // снег и конфетти — одна настройка: показывать или нет
     if (ownPerson) { person.src = cfg.heroPerson; person.classList.remove("girl"); }
-    else { person.src = w ? "assets/img/santa.webp" : "assets/img/girl.webp"; person.classList.toggle("girl", !w); }
+    else if (th === "winter" || th === "birthday") { person.src = th === "winter" ? "assets/img/santa.webp" : "assets/img/girl.webp"; person.classList.toggle("girl", th === "birthday"); }
+    // у остальных оформлений своего персонажа нет: справа пусто, пока агентство не загрузит своё фото
+    person.classList.toggle("is-none", !ownPerson && th !== "winter" && th !== "birthday");
     if (!T.heroTitle) $("tHeroTitle").textContent = w ? "Дед Мороз" : "Праздник";
     $("childHint").textContent = w ? "Дед Мороз обратится к детям по именам" : "Аниматор обратится к детям по именам";
     var hl = ($("tHeroTitle").textContent + $("tHeroAccent").textContent).length;
@@ -592,6 +602,18 @@
       }
       box.appendChild(b);
     }
+    renderCalNote();
+  }
+  // Месяц пустой из-за дат повода (например, Новый год в феврале): объясняем и предлагаем другие поводы на эти даты
+  var MONTHS_PREP = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
+  function mdHuman(md) { var p = md.split("."); return +p[0] + " " + MONTHS_GEN[+p[1] - 1]; }
+  function renderCalNote() {
+    var note = $("calNote"), oc = curOcc(), m = months[state.month];
+    if (!note || !oc || !oc.from || !oc.to || monthHasDay(state.month)) { if (note) note.hidden = true; return; }
+    var save = state.occasion, others = occList().filter(function (o) { if (o.id === save) return false; state.occasion = o.id; var ok = monthHasDay(state.month); state.occasion = save; return ok; });
+    note.innerHTML = "<b>«" + esc(oc.title) + "»</b> — с " + esc(mdHuman(oc.from)) + " по " + esc(mdHuman(oc.to)) + ". " +
+      (others.length ? "В " + MONTHS_PREP[m.getMonth()] + " можно заказать: " + others.map(function (o) { return '<button type="button" class="link-btn" data-occ="' + esc(o.id) + '">' + esc(o.title) + "</button>"; }).join(", ") + "." : "В " + MONTHS_PREP[m.getMonth()] + " этот праздник не заказать.");
+    note.hidden = false;
   }
 
   function renderTimes() {
@@ -643,6 +665,7 @@
   }
 
   function renderAddons() {
+    var none = !addonsNow().length; ["tExtraTitle", "tExtraSub", "addons"].forEach(function (id) { $(id).hidden = none; }); // у повода нет допов — блока нет
     $("addons").innerHTML = addonsNow().map(function (a) {
       return '<label class="tile"><input type="checkbox" name="addon" value="' + esc(a.id) + '"' + (state.addons[a.id] ? " checked" : "") + ">" +
         '<span class="tile-body">' + CHECK + '<svg class="t-ico" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-add-' + (ADDON_ICONS.indexOf(a.icon) > -1 ? a.icon : "star") + '"/></svg><span class="tile-title">' + esc(a.title) + '</span><span class="tile-note">' + esc(a.note) + '</span><span class="tile-price">+' + rub(a.price) + "</span></span></label>";
@@ -748,6 +771,12 @@
       state.date = b.dataset.date; state.time = null; showError(null);
       document.querySelectorAll(".day[aria-pressed]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
       renderTimes(); renderBar();
+    });
+    $("calNote").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-occ]"); if (!b) return;
+      var keep = state.month; setOccasion(b.dataset.occ); state.month = keep;
+      var r = document.querySelector('#occasions input[value="' + b.dataset.occ + '"]'); if (r) r.checked = true;
+      applyTheme(); renderPortfolio(); renderAddons(); renderCharacters(); renderPrograms(); renderCalendar(); renderTimes(); renderBar();
     });
     $("calPrev").addEventListener("click", function () { if (state.month > 0) { state.month--; renderCalendar(); } });
     $("calNext").addEventListener("click", function () { if (state.month < months.length - 1) { state.month++; renderCalendar(); } });

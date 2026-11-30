@@ -64,7 +64,8 @@ if ($vis = visible_occasions($cfg)) {
     if (!$ocn) fail('Выберите повод праздника');
     if (!in_array($o['character'], $ocn['chars'], true) || !in_array($o['program'], $ocn['progs'], true)) fail('Этот вариант недоступен для повода «' . $ocn['title'] . '», выберите другой');
     if (!occasion_has_date($ocn, $o['date'])) fail('На эту дату повод «' . $ocn['title'] . '» недоступен');
-    if (!empty($ocn['addons'])) $o['addons'] = array_values(array_intersect($o['addons'], $ocn['addons']));
+    if (!empty($ocn['noAddons'])) $o['addons'] = [];
+    elseif (!empty($ocn['addons'])) $o['addons'] = array_values(array_intersect($o['addons'], $ocn['addons']));
 }
 if (!isset($cfg['prices'][$o['character']][$o['program']])) fail('Этот вариант сейчас недоступен, выберите другой');
 if (!in_array($o['time'], slot_times($cfg, $o['date']), true)) fail('Это время недоступно');

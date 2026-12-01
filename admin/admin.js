@@ -190,7 +190,13 @@
       renderFunnel(r.orders, st);
       $("ordCount").textContent = list.length ? list.length + " " + plural(list.length, "заявка", "заявки", "заявок") : "";
       if (!list.length) { $("orders").innerHTML = '<div class="card empty"><b>Заявок нет</b><p class="muted">За выбранные даты' + (st ? " с таким статусом" : "") + " заявок не было. Измените период или статус.</p></div>"; return; }
-      if (ordView === "table") { $("orders").innerHTML = ordersTable(list); return; }
+      if (ordView === "table") {
+        // после смены статуса таблица перерисовывается — оставляем её прокрутку на месте
+        var ow = $("orders").querySelector(".ord-table-wrap"), sl = ow ? ow.scrollLeft : 0, stp = ow ? ow.scrollTop : 0;
+        $("orders").innerHTML = ordersTable(list);
+        var nw = $("orders").querySelector(".ord-table-wrap"); if (nw) { nw.scrollLeft = sl; nw.scrollTop = stp; }
+        return;
+      }
       $("orders").innerHTML = list.map(function (o) {
         var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program);
         var kids = (d.children || []).map(function (c) { return esc(c.name) + (c.age ? ", " + esc(years(c.age)) : ""); }).join("; ");

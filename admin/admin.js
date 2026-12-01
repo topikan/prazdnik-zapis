@@ -188,7 +188,9 @@
       var st = $("ordStatus").value;
       var list = r.orders.filter(function (o) { return !st || o.status === st; });
       renderFunnel(r.orders, st);
+      $("ordCount").textContent = list.length ? list.length + " " + plural(list.length, "заявка", "заявки", "заявок") : "";
       if (!list.length) { $("orders").innerHTML = '<div class="card empty"><b>Заявок нет</b><p class="muted">За выбранные даты' + (st ? " с таким статусом" : "") + " заявок не было. Измените период или статус.</p></div>"; return; }
+      if (ordView === "table") { $("orders").innerHTML = ordersTable(list); return; }
       $("orders").innerHTML = list.map(function (o) {
         var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program);
         var kids = (d.children || []).map(function (c) { return esc(c.name) + (c.age ? ", " + esc(years(c.age)) : ""); }).join("; ");
@@ -205,6 +207,35 @@
           '<button type="button" class="o-del" data-del-order="' + o.id + '">Удалить</button></div></article>';
       }).join("");
     }).catch(function (e) { flash(e.message, true); });
+  }
+  // Вид списка: карточки или таблица. Выбор запоминается в этом браузере
+  var ordView = "cards";
+  try { if (localStorage.getItem("ordView") === "table") ordView = "table"; } catch (e) {}
+  function syncViewSw() { document.querySelectorAll(".view-sw [data-view]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.view === ordView ? "true" : "false"); }); }
+  syncViewSw();
+  document.querySelector(".view-sw").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-view]"); if (!b || b.dataset.view === ordView) return;
+    ordView = b.dataset.view; try { localStorage.setItem("ordView", ordView); } catch (err) {}
+    syncViewSw(); loadOrders();
+  });
+  function ordersTable(list) {
+    var rows = list.map(function (o) {
+      var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), oc = d.occasion && find(cfg.occasions, d.occasion);
+      var addons = (d.addons || []).map(function (id) { var a = find(cfg.addons, id); return a ? a.title : ""; }).filter(Boolean).join(", ");
+      var kids = (d.children || []).map(function (c) { return c.name + (c.age ? ", " + years(c.age) : ""); }).join("; ");
+      var more = [addons && "Допы: " + addons, kids && "Дети: " + kids, d.comment && "Пожелания: " + d.comment].filter(Boolean).join(" · ");
+      return '<tr' + (o.status === "cancelled" ? ' class="is-cancelled"' : "") + ">" +
+        '<td class="t-when"><b>' + human(o.visit_date) + "</b> " + esc(o.visit_time) + "<small>" + DAYS[new Date(o.visit_date + "T12:00").getDay()] + "</small><small>№ " + o.id + "</small></td>" +
+        '<td class="t-what">' + (oc ? '<span class="o-occ">' + esc(oc.title) + "</span>" : "") + "<b>" + esc(ch ? ch.title : d.character) + "</b><small>" + esc(pr ? pr.title + ", " + pr.minutes + " мин" : d.program) + " · " + esc(d.kids) + " " + plural(+d.kids || 0, "ребёнок", "ребёнка", "детей") + "</small></td>" +
+        '<td class="t-who"><b>' + esc(o.name) + "</b>" + (o.phone ? '<a href="tel:+' + esc(String(o.phone).replace(/\D/g, "")) + '">' + esc(fmtPhone(o.phone)) + "</a>" : "") + "<small>" + esc(SOURCE[o.source] || SOURCE.site) + "</small></td>" +
+        '<td class="t-sum">' + rub(o.total) + (+o.prepaid > 0 ? '<small class="t-online">онлайн ' + rubs(+o.prepaid) + "</small>" : "") + "</td>" +
+        '<td class="t-st">' + statusSelect(o) + "</td>" +
+        '<td class="t-paid"><input type="checkbox" data-paid="' + o.id + '"' + (+o.paid ? " checked" : "") + ' aria-label="Предоплата по заявке № ' + o.id + ' получена"></td>' +
+        '<td class="t-addr">' + esc(o.address) + "</td>" +
+        '<td class="t-more">' + (more ? esc(more) : '<span class="muted-dash">—</span>') + "</td>" +
+        '<td class="t-del"><button type="button" class="o-del" data-del-order="' + o.id + '" aria-label="Удалить заявку № ' + o.id + '" title="Удалить">✕</button></td></tr>';
+    }).join("");
+    return '<div class="card ord-table-wrap"><table class="ord-table"><thead><tr><th>Когда</th><th>Что заказали</th><th>Клиент</th><th class="t-sum">Сумма</th><th>Статус</th><th title="Предоплата получена">Предоплата</th><th>Адрес</th><th>Допы, дети, пожелания</th><th></th></tr></thead><tbody>' + rows + "</tbody></table></div>";
   }
   var SOURCE = { site: "С сайта", phone: "Телефон", messenger: "Мессенджер", repeat: "Постоянный клиент", other: "Другое" };
   // Воронка: сколько заявок и на какую сумму в каждом статусе за выбранные даты; нажатие — показать только их

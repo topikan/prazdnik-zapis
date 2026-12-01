@@ -88,6 +88,13 @@
           </div>
           <div class="acts"><button class="btn">Сохранить заявку</button><button class="btn ghost" type="button" id="addOrderCancel">Отмена</button></div>
         </form>
+        <div class="ord-head">
+          <span class="ord-count" id="ordCount"></span>
+          <div class="view-sw" role="group" aria-label="Вид списка заявок">
+            <button type="button" data-view="cards" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg><span>Карточки</span></button>
+            <button type="button" data-view="table" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></svg><span>Таблица</span></button>
+          </div>
+        </div>
         <div id="orders"></div>
       </section>
 

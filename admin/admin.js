@@ -549,6 +549,7 @@
        { k: "heroImage", label: "Свой фон первого экрана", type: "photo", kind: "ohero", half: 1 }, { k: "heroPerson", label: "Свой персонаж справа", type: "photo", kind: "operson", half: 1 },
        { k: "bannerImage", label: "Своя картинка в баннере", type: "photo", kind: "obimg", half: 1 },
        { k: "personOff", label: "Без персонажа справа на первом экране", short: "Персонаж", on: "скрыт", type: "check" },
+       { k: "fxOff", label: "Без анимации на первом экране (снег, конфетти, звёзды, лепестки)", short: "Анимация", on: "выключена", type: "check" },
        { k: "bannerTitle", label: "Свой баннер внизу страницы: заголовок (пусто — общий баннер)", ph: "Например, «Подарите ребёнку настоящий праздник!»", noSub: 1, long: 1 },
        { k: "bannerText", label: "Текст баннера этого повода", noSub: 1, long: 1 }],
       function () { return { id: uid("o"), title: "", from: "", to: "", theme: "classic" }; }, 12,
@@ -748,7 +749,7 @@
       '<div><h3>Картинка в баннере</h3><p class="muted">Справа в баннере внизу страницы. Лучше PNG без фона.</p>' + imgBox("bimg", "", cfg.bannerImage) +
       '<label class="row"><input type="checkbox" data-path="design.bannerImgOff"' + (D.bannerImgOff ? " checked" : "") + "> Не показывать картинку в баннере</label></div>" +
       "</div>" +
-      '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Анимация на первом экране: снег, конфетти, звёзды, лепестки — смотря какое оформление у повода. Если снять галочку, первый экран будет без анимации' +"</label></div><p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
+      (multi ? '<p class="muted">Анимацию (снег, конфетти, звёзды, лепестки) включают и выключают у каждого повода: «Цены и услуги» → «Поводы» → «Изменить».</p>' : '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Анимация на первом экране: снег. Если снять галочку, первый экран будет без анимации' + "</label></div>") + "<p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
     var pfCard = '<div class="card" id="pfCard"><h2>Портфолио</h2><p class="muted">Фото и видео ваших праздников внизу страницы записи, листаются слайдером. До 20 фото и 5 видео. Видео — файлом MP4 до 50 МБ или ссылкой на ролик VK Видео и Rutube. Если указать категории (например «На дому», «Утренники»), клиент сможет переключать их кнопками. Если поводов несколько, отметьте у фото, в каких его показывать: например, Деды Морозы — только в Новом году.</p>' +
       '<div class="fields"><label class="row wide"><input type="checkbox" data-path="portfolio.enabled"' + (getPath(cfg, "portfolio.enabled") ? " checked" : "") + "> Показывать портфолио на странице записи</label>" +
       '<label class="wide">Заголовок блока<input data-path="portfolio.title" maxlength="80" placeholder="Наши праздники" value="' + esc(getPath(cfg, "portfolio.title") || "") + '"></label></div>' +

@@ -158,7 +158,10 @@ function occasion_has_date(array $oc, string $date): bool {
 // Раньше была галочка «мои фон и персонаж — только для зимних поводов». Теперь у каждого повода свои картинки:
 // копируем общие фото в зимние поводы, а общие убираем — выглядит так же, как было, но настраивается у каждого повода.
 function migrate_own_winter(array $cfg, int $aid): ?array {
-    if (empty($cfg['design']['ownWinterOnly'])) return null;
+    // анимация теперь включается у каждого повода: общая «выключено» переносится во все поводы
+    $fxMove = !empty($cfg['occasions']) && ($cfg['design']['snow'] ?? '') === 'off';
+    if (empty($cfg['design']['ownWinterOnly']) && !$fxMove) return null;
+    if ($fxMove) { foreach ($cfg['occasions'] as $i => $oc) $cfg['occasions'][$i]['fxOff'] = true; $cfg['design']['snow'] = 'on'; }
     unset($cfg['design']['ownWinterOnly']);
     if (!empty($cfg['occasions'])) {
         foreach (['heroImage', 'heroPerson'] as $f) {
@@ -294,6 +297,7 @@ function normalize_config(array $c, array &$err): array {
         if ($oc['theme'] === 'winter') $oc['winter'] = true; // для «своих фото только у зимних поводов»
         foreach (['heroImage', 'heroPerson', 'bannerImage'] as $f) if (is_string($x[$f] ?? null) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $x[$f])) $oc[$f] = $x[$f];
         if (!empty($x['personOff'])) $oc['personOff'] = true;   // без персонажа справа на первом экране
+        if (!empty($x['fxOff'])) $oc['fxOff'] = true;           // без анимации (снег, конфетти…) у этого повода
         if (!empty($x['off'])) $oc['off'] = true;
         elseif (!$oc['chars'] || !$oc['progs']) $err[] = "Повод «{$oc['title']}»: в нём нет персонажей или программ — отметьте этот повод хотя бы у одного персонажа и одной программы";
         $o['occasions'][] = $oc;

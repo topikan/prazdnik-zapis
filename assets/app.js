@@ -261,7 +261,8 @@
     if (bimg && !dz.bannerImgOff) bimg.src = bannerImg || "assets/img/girl.webp";
     var th = themeNow();
     THEMES.forEach(function (t) { hero.classList.toggle("theme-" + t, t === th); });
-    if (window.bpSnowMode) window.bpSnowMode(dz.snow); // анимация первого экрана (снег, конфетти, звёзды…) — одна настройка
+    // анимация первого экрана (снег, конфетти, звёзды…): у поводов — своя галочка, без поводов — общая настройка
+    if (window.bpSnowMode) window.bpSnowMode(occList().length ? (oc.fxOff ? "off" : "on") : dz.snow);
     if (ownPerson) { person.src = personImg; person.classList.remove("girl"); }
     else if (th === "winter" || th === "birthday") { person.src = th === "winter" ? "assets/img/santa.webp" : "assets/img/girl.webp"; person.classList.toggle("girl", th === "birthday"); }
     // у остальных оформлений своего персонажа нет: справа пусто, пока агентство не загрузит своё фото

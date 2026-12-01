@@ -72,8 +72,8 @@ function current_agency(): array {
     return $a;
 }
 // какие картинки страницы записи хранятся одним полем в настройках агентства
-const IMG_FIELDS = ['logo' => 'logo', 'hero' => 'heroImage', 'person' => 'heroPerson', 'bimg' => 'bannerImage'];
-const OCC_IMG_FIELDS = ['ohero' => 'heroImage', 'operson' => 'heroPerson', 'obimg' => 'bannerImage'];   // свои картинки у повода
+const IMG_FIELDS = ['logo' => 'logo', 'hero' => 'heroImage', 'person' => 'heroPerson', 'bimg' => 'bannerImage', 'bbg' => 'bannerBg'];
+const OCC_IMG_FIELDS = ['ohero' => 'heroImage', 'operson' => 'heroPerson', 'obimg' => 'bannerImage', 'obbg' => 'bannerBg'];   // свои картинки у повода
 function need_super(): void { global $isSuper; if (!$isSuper) fail('Нет доступа', 403); }
 // Удаляет загруженный файл агентства (только свой и только из папок загрузок)
 function remove_upload(int $aid, string $path): void {
@@ -291,6 +291,7 @@ switch ($action) {
         $c['heroImage'] = $a['cfg']['heroImage'] ?? '';
         $c['heroPerson'] = $a['cfg']['heroPerson'] ?? '';
         $c['bannerImage'] = $a['cfg']['bannerImage'] ?? '';
+        $c['bannerBg'] = $a['cfg']['bannerBg'] ?? '';
         // фото и видео портфолио добавляются и убираются своими действиями; здесь меняются только «показывать» и заголовок
         $c['portfolio'] = ['enabled' => !empty($c['portfolio']['enabled']), 'title' => $c['portfolio']['title'] ?? '', 'items' => $a['cfg']['portfolio']['items'] ?? []];
         $errors = [];
@@ -329,8 +330,8 @@ switch ($action) {
         $a = current_agency(); $aid = (int)$a['id'];
         if (!empty($GLOBALS['BODY_TOO_BIG'])) fail('Картинка слишком большая, нужна до 1,5 МБ. Уменьшите её или сохраните в JPG.');
         $kind = in_str($in, 'kind');
-        $dirs = ['logo' => 'logos', 'hero' => 'heroes', 'person' => 'heroes', 'bimg' => 'heroes', 'ohero' => 'heroes', 'operson' => 'heroes', 'obimg' => 'heroes', 'char' => 'chars', 'prog' => 'chars', 'port' => 'portfolio', 'poster' => 'portfolio'];
-        $maxSide = ['logo' => 2000, 'hero' => 4000, 'person' => 3000, 'bimg' => 3000, 'ohero' => 4000, 'operson' => 3000, 'obimg' => 3000, 'char' => 3000, 'prog' => 3000, 'port' => 3000, 'poster' => 3000];
+        $dirs = ['logo' => 'logos', 'hero' => 'heroes', 'person' => 'heroes', 'bimg' => 'heroes', 'ohero' => 'heroes', 'operson' => 'heroes', 'obimg' => 'heroes', 'bbg' => 'heroes', 'obbg' => 'heroes', 'char' => 'chars', 'prog' => 'chars', 'port' => 'portfolio', 'poster' => 'portfolio'];
+        $maxSide = ['logo' => 2000, 'hero' => 4000, 'person' => 3000, 'bimg' => 3000, 'ohero' => 4000, 'operson' => 3000, 'obimg' => 3000, 'bbg' => 4000, 'obbg' => 4000, 'char' => 3000, 'prog' => 3000, 'port' => 3000, 'poster' => 3000];
         // свои картинки повода: повод должен быть уже сохранён
         $occIdx = null;
         if (isset(OCC_IMG_FIELDS[$kind])) {
@@ -359,7 +360,7 @@ switch ($action) {
         $img = function_exists('imagecreatefromstring') ? @imagecreatefromstring($bin) : false;
         if ($img && function_exists('imagewebp')) {
             imagepalettetotruecolor($img); imagealphablending($img, true); imagesavealpha($img, true);
-            $file = "$name.webp"; $ok = imagewebp($img, "$dir/$file", in_array($kind, ['hero', 'port', 'bimg'], true) ? 82 : 88); imagedestroy($img);
+            $file = "$name.webp"; $ok = imagewebp($img, "$dir/$file", in_array($kind, ['hero', 'port', 'bimg', 'ohero', 'bbg', 'obbg'], true) ? 82 : 88); imagedestroy($img);
         } else {
             $file = $name . ['png' => '.png', 'jpeg' => '.jpg', 'webp' => '.webp'][$m[1]]; $ok = file_put_contents("$dir/$file", $bin) !== false;
         }
@@ -402,7 +403,7 @@ switch ($action) {
             $cfg[$field] = $path;
         }
         db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE), $aid]);
-        tell_owner($a, ['logo' => 'загрузило логотип', 'hero' => 'загрузило фон страницы', 'person' => 'загрузило картинку персонажа на первый экран', 'bimg' => 'загрузило картинку баннера', 'prog' => 'загрузило картинку программы'][$kind] ?? 'загрузило фото состава');
+        tell_owner($a, ['logo' => 'загрузило логотип', 'hero' => 'загрузило фон страницы', 'person' => 'загрузило картинку персонажа на первый экран', 'bimg' => 'загрузило картинку баннера', 'bbg' => 'загрузило фон баннера', 'prog' => 'загрузило картинку программы'][$kind] ?? 'загрузило фото состава');
         json_out(['path' => $path, 'logo' => $path]);
 
     // ----- портфолио: видео файлом, ролик с VK или Rutube, удаление -----

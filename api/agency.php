@@ -60,6 +60,20 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
     setting_set('demo_occasions4', ['at' => date('c')]);
 }
 if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
+// Демо, пятый шаг: картинки дня рождения — фон, ведущий справа, мальчик и фон в баннере
+if ($a['slug'] === 'demo' && !setting_get('demo_occasions5')) {
+    $c = $a['cfg']; $aid = (int)$a['id'];
+    foreach ($c['occasions'] ?? [] as $i => $oc) if (($oc['id'] ?? '') === 'dr') {
+        foreach (['heroImage' => 'dr-hero', 'heroPerson' => 'dr-person', 'bannerImage' => 'dr-boy', 'bannerBg' => 'dr-banner-bg'] as $f => $file) {
+            $dst = 'uploads/heroes/a' . $aid . '-' . bin2hex(random_bytes(4)) . '.webp';
+            if (!is_dir(APP_ROOT . '/uploads/heroes')) @mkdir(APP_ROOT . '/uploads/heroes', 0755, true);
+            if (@copy(APP_ROOT . '/assets/img/demo/' . $file . '.webp', APP_ROOT . '/' . $dst)) $c['occasions'][$i][$f] = $dst;
+        }
+    }
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), $aid]);
+    $a['cfg'] = $c;
+    setting_set('demo_occasions5', ['at' => date('c')]);
+}
 $cfg = $a['cfg'];
 unset($cfg['telegram'], $cfg['notify'], $cfg['backup']); // служебное: почта и пароль копий посетителям не показываются
 if (billing_closed($a) && !$preview) {

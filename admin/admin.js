@@ -547,7 +547,7 @@
       [{ k: "title", label: "Название", ph: "Например, «День рождения»" }, { k: "from", label: "Показывать с (ДД.ММ)", type: "md", ph: "01.12", short: "С" }, { k: "to", label: "по (ДД.ММ)", type: "md", ph: "15.01", short: "По" },
        { k: "theme", label: "Оформление первого экрана", short: "Оформление", type: "select", options: THEME_OPTS },
        { k: "heroImage", label: "Свой фон первого экрана", type: "photo", kind: "ohero", half: 1 }, { k: "heroPerson", label: "Свой персонаж справа", type: "photo", kind: "operson", half: 1 },
-       { k: "bannerImage", label: "Своя картинка в баннере", type: "photo", kind: "obimg", half: 1 },
+       { k: "bannerImage", label: "Своя картинка в баннере", type: "photo", kind: "obimg", half: 1 }, { k: "bannerBg", label: "Свой фон баннера", type: "photo", kind: "obbg", half: 1 },
        { k: "personOff", label: "Без персонажа справа на первом экране", short: "Персонаж", on: "скрыт", type: "check" },
        { k: "fxOff", label: "Без анимации на первом экране (снег, конфетти, звёзды, лепестки)", short: "Анимация", on: "выключена", type: "check" },
        { k: "bannerTitle", label: "Свой баннер внизу страницы: заголовок (пусто — общий баннер)", ph: "Например, «Подарите ребёнку настоящий праздник!»", noSub: 1, long: 1 },
@@ -748,6 +748,7 @@
       '<label class="row"><input type="checkbox" data-path="design.personOff"' + (D.personOff ? " checked" : "") + "> Не показывать персонажа</label></div>" +
       '<div><h3>Картинка в баннере</h3><p class="muted">Справа в баннере внизу страницы. Лучше PNG без фона.</p>' + imgBox("bimg", "", cfg.bannerImage) +
       '<label class="row"><input type="checkbox" data-path="design.bannerImgOff"' + (D.bannerImgOff ? " checked" : "") + "> Не показывать картинку в баннере</label></div>" +
+      '<div><h3>Фон баннера</h3><p class="muted">Фотография под текстом баннера внизу страницы. Лучше горизонтальная, от 1600 px в ширину.</p>' + imgBox("bbg", "", cfg.bannerBg) + "</div>" +
       "</div>" +
       (multi ? '<p class="muted">Анимацию (снег, конфетти, звёзды, лепестки) включают и выключают у каждого повода: «Цены и услуги» → «Поводы» → «Изменить».</p>' : '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Анимация на первом экране: снег. Если снять галочку, первый экран будет без анимации' + "</label></div>") + "<p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
     var pfCard = '<div class="card" id="pfCard"><h2>Портфолио</h2><p class="muted">Фото и видео ваших праздников внизу страницы записи, листаются слайдером. До 20 фото и 5 видео. Видео — файлом MP4 до 50 МБ или ссылкой на ролик VK Видео и Rutube. Если указать категории (например «На дому», «Утренники»), клиент сможет переключать их кнопками. Если поводов несколько, отметьте у фото, в каких его показывать: например, Деды Морозы — только в Новом году.</p>' +
@@ -924,6 +925,8 @@
     operson: { max: 900, empty: "Общий или стандартный", def: "" },
     obimg: { max: 1100, empty: "Общая или стандартная", def: "" },
     bimg: { max: 1100, empty: "Стандартная картинка", def: "../assets/img/girl.webp" },
+    bbg: { max: 2000, empty: "Стандартный фон", def: "../assets/img/winter-m.webp" },
+    obbg: { max: 2000, empty: "Общий или стандартный фон", def: "" },
     char: { max: 640, empty: "Иконка", def: "" },
     prog: { max: 400, empty: "Своя картинка", def: "" }
   };
@@ -960,7 +963,8 @@
     if (kind === "hero") { if (path) cfg.heroImage = path; else delete cfg.heroImage; }
     if (kind === "person") { if (path) cfg.heroPerson = path; else delete cfg.heroPerson; }
     if (kind === "bimg") { if (path) cfg.bannerImage = path; else delete cfg.bannerImage; }
-    var OCCK = { ohero: "heroImage", operson: "heroPerson", obimg: "bannerImage" };
+    if (kind === "bbg") { if (path) cfg.bannerBg = path; else delete cfg.bannerBg; }
+    var OCCK = { ohero: "heroImage", operson: "heroPerson", obimg: "bannerImage", obbg: "bannerBg" };
     if (OCCK[kind]) {   // картинка повода: показываем в его форме, в настройках она уже сохранена
       (cfg.occasions || []).forEach(function (o) { if (o.id === ch) { if (path) o[OCCK[kind]] = path; else delete o[OCCK[kind]]; } });
       var ed0 = box.closest(".ed"); if (ed0) ed0.dispatchEvent(new CustomEvent("photo", { detail: { id: ch, path: path, k: OCCK[kind] } }));

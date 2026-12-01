@@ -295,7 +295,7 @@ function normalize_config(array $c, array &$err): array {
         // оформление первого экрана; старые поводы: «зимнее» галочкой или праздничное (как у дня рождения)
         $oc['theme'] = in_array($x['theme'] ?? '', OCCASION_THEMES, true) ? $x['theme'] : (!empty($x['winter']) ? 'winter' : 'birthday');
         if ($oc['theme'] === 'winter') $oc['winter'] = true; // для «своих фото только у зимних поводов»
-        foreach (['heroImage', 'heroPerson', 'bannerImage'] as $f) if (is_string($x[$f] ?? null) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $x[$f])) $oc[$f] = $x[$f];
+        foreach (['heroImage', 'heroPerson', 'bannerImage', 'bannerBg'] as $f) if (is_string($x[$f] ?? null) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $x[$f])) $oc[$f] = $x[$f];
         if (!empty($x['personOff'])) $oc['personOff'] = true;   // без персонажа справа на первом экране
         if (!empty($x['fxOff'])) $oc['fxOff'] = true;           // без анимации (снег, конфетти…) у этого повода
         if (!empty($x['off'])) $oc['off'] = true;
@@ -356,7 +356,7 @@ function normalize_config(array $c, array &$err): array {
     if (is_string($logo) && preg_match('~^uploads/logos/[a-z0-9-]+\.(webp|png|jpe?g)$~', $logo)) $o['logo'] = $logo;
     $hero = $c['heroImage'] ?? '';
     if (is_string($hero) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $hero)) $o['heroImage'] = $hero;
-    foreach (['heroPerson', 'bannerImage'] as $k) { $v = $c[$k] ?? ''; if (is_string($v) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $v)) $o[$k] = $v; }
+    foreach (['heroPerson', 'bannerImage', 'bannerBg'] as $k) { $v = $c[$k] ?? ''; if (is_string($v) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $v)) $o[$k] = $v; }
     // оформление: показывать ли персонажа и картинку баннера, снег и кнопку «Отключить анимацию»
     $dz = is_array($c['design'] ?? null) ? $c['design'] : [];
     $o['design'] = ['personOff' => !empty($dz['personOff']), 'bannerImgOff' => !empty($dz['bannerImgOff']), 'snow' => in_array($dz['snow'] ?? '', ['button', 'on', 'off'], true) ? $dz['snow'] : 'button'];

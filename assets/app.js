@@ -259,8 +259,11 @@
     person.hidden = !!(dz.personOff || oc.personOff);
     var bimg = document.querySelector(".banner-img");
     if (bimg && !dz.bannerImgOff) bimg.src = bannerImg || "assets/img/girl.webp";
+    // фон баннера: свой → общий → по оформлению повода (как у первого экрана)
+    var ban = $("banner"), banBg = pick("bannerBg");
+    ban.classList.toggle("custom", !!banBg); ban.style.backgroundImage = banBg ? "url(" + banBg + ")" : "";
     var th = themeNow();
-    THEMES.forEach(function (t) { hero.classList.toggle("theme-" + t, t === th); });
+    THEMES.forEach(function (t) { hero.classList.toggle("theme-" + t, t === th); $("banner").classList.toggle("theme-" + t, t === th && !!occList().length); });
     // анимация первого экрана (снег, конфетти, звёзды…): у поводов — своя галочка, без поводов — общая настройка
     if (window.bpSnowMode) window.bpSnowMode(occList().length ? (oc.fxOff ? "off" : "on") : dz.snow);
     if (ownPerson) { person.src = personImg; person.classList.remove("girl"); }

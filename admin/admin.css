@@ -642,3 +642,7 @@ select { max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; t
 .re-form .re-photo.half { grid-column: auto; }
 .re-form .re-photo.half .img-box { flex-direction: column; align-items: flex-start; }
 label.row input[type="checkbox"] { flex: none; }  /* галочка не сжимается, когда подпись в две строки */
+
+/* планшет и телефон: панель «Сохранить» не вылезает за край, карточки расписания сжимаются по ширине экрана */
+.save-bar { margin-left: 0; margin-right: 0; }
+.grid2 > * { min-width: 0; }

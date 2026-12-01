@@ -24,7 +24,7 @@ function orders_csv(array $a): string {
         $d = json_decode($r['data'], true) ?: [];
         $kids = implode('; ', array_map(function ($c) { return trim(($c['name'] ?? '') . (($c['age'] ?? '') !== '' ? ', ' . $c['age'] : '')); }, is_array($d['children'] ?? null) ? $d['children'] : []));
         $addons = implode(', ', array_map(function ($id) use ($cfg, $title) { return $title($cfg['addons'] ?? [], $id); }, is_array($d['addons'] ?? null) ? $d['addons'] : []));
-        $rows[] = [$r['id'], ru_date((string)$r['visit_date']), $r['visit_time'], $title($cfg['occasions'] ?? [], $d['occasion'] ?? ''), $title($cfg['characters'] ?? [], $d['character'] ?? ''), $title($cfg['programs'] ?? [], $d['program'] ?? ''),
+        $rows[] = [$r['id'], ru_date((string)$r['visit_date']), $r['visit_time'], (($d['occasion'] ?? '') === '' || !find_item($cfg['occasions'] ?? [], (string)$d['occasion']) ? '' : $title($cfg['occasions'], $d['occasion'])), $title($cfg['characters'] ?? [], $d['character'] ?? ''), $title($cfg['programs'] ?? [], $d['program'] ?? ''),
             $d['kids'] ?? '', $txt($kids), $addons, $title($cfg['zones'] ?? [], $d['zone'] ?? ''), $txt($r['name']), $tel($r['phone']), $txt($r['address']), $txt($d['comment'] ?? ''),
             $r['total'], BACKUP_STATUS[$r['status']] ?? $r['status'], (int)$r['paid'] ? 'да' : 'нет', $src[$r['source']] ?? 'Сайт', date('d.m.Y H:i', strtotime((string)$r['created_at']))];
     }

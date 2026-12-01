@@ -730,3 +730,8 @@ body { overflow-wrap: break-word; }
 /* Пустой месяц у повода с датами: подсказка под календарём */
 .cal-note { margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft, rgba(179, 32, 58, .08)); font-size: 14px; line-height: 1.45; color: var(--ink); }
 .cal-note .link-btn { padding: 0; font: inherit; font-weight: 700; color: var(--accent-strong, var(--accent)); text-decoration: underline; background: none; border: 0; cursor: pointer; }
+
+/* Демо: кнопки плашки удобного размера для пальца */
+@media (max-width: 640px) { .notes-toggle { min-height: 36px; padding: 9px 14px; } }
+/* Очень узкие телефоны (320–359 px): персонаж поменьше, чтобы не наезжал на заголовок */
+@media (max-width: 359px) { .hero-santa { width: 128px; right: -14px; } .hero-santa.girl { width: 140px; } .hero h1 { max-width: 76%; } }

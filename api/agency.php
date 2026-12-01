@@ -59,6 +59,7 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
     $a['cfg'] = $c;
     setting_set('demo_occasions4', ['at' => date('c')]);
 }
+if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
 $cfg = $a['cfg'];
 unset($cfg['telegram'], $cfg['notify'], $cfg['backup']); // служебное: почта и пароль копий посетителям не показываются
 if (billing_closed($a) && !$preview) {

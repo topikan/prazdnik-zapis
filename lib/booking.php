@@ -155,6 +155,27 @@ function occasion_has_date(array $oc, string $date): bool {
     $x = (int)substr($date, 5, 2) * 100 + (int)substr($date, 8, 2);
     return $f <= $t ? ($x >= $f && $x <= $t) : ($x >= $f || $x <= $t);
 }
+// Раньше была галочка «мои фон и персонаж — только для зимних поводов». Теперь у каждого повода свои картинки:
+// копируем общие фото в зимние поводы, а общие убираем — выглядит так же, как было, но настраивается у каждого повода.
+function migrate_own_winter(array $cfg, int $aid): ?array {
+    if (empty($cfg['design']['ownWinterOnly'])) return null;
+    unset($cfg['design']['ownWinterOnly']);
+    if (!empty($cfg['occasions'])) {
+        foreach (['heroImage', 'heroPerson'] as $f) {
+            $src = (string)($cfg[$f] ?? '');
+            if (!preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $src) || !is_file(APP_ROOT . '/' . $src)) continue;
+            foreach ($cfg['occasions'] as $i => $oc) {
+                $winter = ($oc['theme'] ?? (!empty($oc['winter']) ? 'winter' : '')) === 'winter';
+                if (!$winter || !empty($oc[$f])) continue;
+                $copy = 'uploads/heroes/a' . $aid . '-' . bin2hex(random_bytes(4)) . '.' . pathinfo($src, PATHINFO_EXTENSION);
+                if (@copy(APP_ROOT . '/' . $src, APP_ROOT . '/' . $copy)) $cfg['occasions'][$i][$f] = $copy;
+            }
+            @unlink(APP_ROOT . '/' . $src); unset($cfg[$f]);
+        }
+    }
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE), $aid]);
+    return $cfg;
+}
 const OCCASION_THEMES = ['classic', 'winter', 'birthday', 'graduation', 'spring', 'halloween'];
 function visible_occasions(array $cfg): array {
     return array_values(array_filter($cfg['occasions'] ?? [], function ($x) { return empty($x['off']); }));
@@ -271,6 +292,8 @@ function normalize_config(array $c, array &$err): array {
         // оформление первого экрана; старые поводы: «зимнее» галочкой или праздничное (как у дня рождения)
         $oc['theme'] = in_array($x['theme'] ?? '', OCCASION_THEMES, true) ? $x['theme'] : (!empty($x['winter']) ? 'winter' : 'birthday');
         if ($oc['theme'] === 'winter') $oc['winter'] = true; // для «своих фото только у зимних поводов»
+        foreach (['heroImage', 'heroPerson', 'bannerImage'] as $f) if (is_string($x[$f] ?? null) && preg_match('~^uploads/heroes/[a-z0-9-]+\.(webp|png|jpe?g)$~', $x[$f])) $oc[$f] = $x[$f];
+        if (!empty($x['personOff'])) $oc['personOff'] = true;   // без персонажа справа на первом экране
         if (!empty($x['off'])) $oc['off'] = true;
         elseif (!$oc['chars'] || !$oc['progs']) $err[] = "Повод «{$oc['title']}»: в нём нет персонажей или программ — отметьте этот повод хотя бы у одного персонажа и одной программы";
         $o['occasions'][] = $oc;
@@ -333,7 +356,7 @@ function normalize_config(array $c, array &$err): array {
     // оформление: показывать ли персонажа и картинку баннера, снег и кнопку «Отключить анимацию»
     $dz = is_array($c['design'] ?? null) ? $c['design'] : [];
     $o['design'] = ['personOff' => !empty($dz['personOff']), 'bannerImgOff' => !empty($dz['bannerImgOff']), 'snow' => in_array($dz['snow'] ?? '', ['button', 'on', 'off'], true) ? $dz['snow'] : 'button'];
-    if (!empty($dz['ownWinterOnly'])) $o['design']['ownWinterOnly'] = true; // свои фон и персонаж — только у зимних поводов
+
     // Предоплата: кнопка со ссылкой агентства после заявки; деньги идут агентству напрямую
     $pay = is_array($c['payment'] ?? null) ? $c['payment'] : [];
     $mode = ($pay['mode'] ?? 'link') === 'yookassa' ? 'yookassa' : 'link';

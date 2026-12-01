@@ -73,6 +73,7 @@ function current_agency(): array {
 }
 // какие картинки страницы записи хранятся одним полем в настройках агентства
 const IMG_FIELDS = ['logo' => 'logo', 'hero' => 'heroImage', 'person' => 'heroPerson', 'bimg' => 'bannerImage'];
+const OCC_IMG_FIELDS = ['ohero' => 'heroImage', 'operson' => 'heroPerson', 'obimg' => 'bannerImage'];   // свои картинки у повода
 function need_super(): void { global $isSuper; if (!$isSuper) fail('Нет доступа', 403); }
 // Удаляет загруженный файл агентства (только свой и только из папок загрузок)
 function remove_upload(int $aid, string $path): void {
@@ -278,6 +279,7 @@ switch ($action) {
     // ----- настройки агентства -----
     case 'config_get':
         $a = current_agency();
+        if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
         json_out(['slug' => $a['slug'], 'config' => $a['cfg']]);
 
     case 'config_save':
@@ -293,6 +295,13 @@ switch ($action) {
         $c['portfolio'] = ['enabled' => !empty($c['portfolio']['enabled']), 'title' => $c['portfolio']['title'] ?? '', 'items' => $a['cfg']['portfolio']['items'] ?? []];
         $errors = [];
         $clean = normalize_config($c, $errors);
+        // картинки поводов меняются только загрузкой: берём их из сохранённого, картинки удалённых поводов стираем
+        $oldOcc = []; foreach ($a['cfg']['occasions'] ?? [] as $oc) $oldOcc[$oc['id'] ?? ''] = $oc;
+        foreach ($clean['occasions'] ?? [] as $i => $oc) {
+            foreach (OCC_IMG_FIELDS as $f) { unset($clean['occasions'][$i][$f]); if (!empty($oldOcc[$oc['id']][$f])) $clean['occasions'][$i][$f] = $oldOcc[$oc['id']][$f]; }
+            unset($oldOcc[$oc['id']]);
+        }
+        if (!$errors) foreach ($oldOcc as $oc) foreach (OCC_IMG_FIELDS as $f) remove_upload((int)$a['id'], (string)($oc[$f] ?? ''));
         if (is_solo($a)) $clean['pairs'] = 1;   // частный исполнитель — всегда один выезд
         if ($errors) fail(implode('. ', array_slice(array_values(array_unique($errors)), 0, 5)));
         $aid = (int)$a['id'];
@@ -320,8 +329,14 @@ switch ($action) {
         $a = current_agency(); $aid = (int)$a['id'];
         if (!empty($GLOBALS['BODY_TOO_BIG'])) fail('Картинка слишком большая, нужна до 1,5 МБ. Уменьшите её или сохраните в JPG.');
         $kind = in_str($in, 'kind');
-        $dirs = ['logo' => 'logos', 'hero' => 'heroes', 'person' => 'heroes', 'bimg' => 'heroes', 'char' => 'chars', 'prog' => 'chars', 'port' => 'portfolio', 'poster' => 'portfolio'];
-        $maxSide = ['logo' => 2000, 'hero' => 4000, 'person' => 3000, 'bimg' => 3000, 'char' => 3000, 'prog' => 3000, 'port' => 3000, 'poster' => 3000];
+        $dirs = ['logo' => 'logos', 'hero' => 'heroes', 'person' => 'heroes', 'bimg' => 'heroes', 'ohero' => 'heroes', 'operson' => 'heroes', 'obimg' => 'heroes', 'char' => 'chars', 'prog' => 'chars', 'port' => 'portfolio', 'poster' => 'portfolio'];
+        $maxSide = ['logo' => 2000, 'hero' => 4000, 'person' => 3000, 'bimg' => 3000, 'ohero' => 4000, 'operson' => 3000, 'obimg' => 3000, 'char' => 3000, 'prog' => 3000, 'port' => 3000, 'poster' => 3000];
+        // свои картинки повода: повод должен быть уже сохранён
+        $occIdx = null;
+        if (isset(OCC_IMG_FIELDS[$kind])) {
+            foreach ($a['cfg']['occasions'] ?? [] as $i => $oc) if (($oc['id'] ?? '') === in_str($in, 'char')) $occIdx = $i;
+            if ($occIdx === null) fail('Сначала нажмите «Сохранить изменения» внизу, потом загрузите картинку для нового повода');
+        }
         // обложка — только для видео, которое уже есть в портфолио
         $posterOf = in_str($in, 'src'); $posterIdx = null;
         if ($kind === 'poster') {
@@ -351,6 +366,14 @@ switch ($action) {
         if (!$ok) fail('Не удалось сохранить файл на сервере', 500);
         $path = 'uploads/' . $dirs[$kind] . '/' . $file;
         $cfg = $a['cfg'];
+        if ($occIdx !== null) {
+            $f = OCC_IMG_FIELDS[$kind];
+            remove_upload($aid, (string)($cfg['occasions'][$occIdx][$f] ?? ''));
+            $cfg['occasions'][$occIdx][$f] = $path;
+            save_cfg($aid, $cfg);
+            tell_owner($a, 'загрузило картинку повода «' . ($cfg['occasions'][$occIdx]['title'] ?? '') . '»');
+            json_out(['path' => $path]);
+        }
         if ($kind === 'poster') {
             remove_upload($aid, (string)($cfg['portfolio']['items'][$posterIdx]['poster'] ?? ''));
             $cfg['portfolio']['items'][$posterIdx]['poster'] = $path;
@@ -563,6 +586,9 @@ switch ($action) {
             $field = IMG_FIELDS[$kind];
             remove_upload($aid, (string)($cfg[$field] ?? ''));
             unset($cfg[$field]);
+        } elseif (isset(OCC_IMG_FIELDS[$kind])) {
+            $f = OCC_IMG_FIELDS[$kind]; $occId = in_str($in, 'char');
+            foreach ($cfg['occasions'] ?? [] as $i => $oc) if (($oc['id'] ?? '') === $occId) { remove_upload($aid, (string)($oc[$f] ?? '')); unset($cfg['occasions'][$i][$f]); }
         } else fail('Неизвестный вид картинки');
         db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($cfg, JSON_UNESCAPED_UNICODE), $aid]);
         json_out(['ok' => true]);

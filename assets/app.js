@@ -222,7 +222,7 @@
     if (dz.personOff) $("heroSanta").hidden = true;
     // картинка в баннере
     var bimg = document.querySelector(".banner-img");
-    if (bimg) { if (dz.bannerImgOff) bimg.hidden = true; else if (IMG_RE.test(cfg.bannerImage || "")) bimg.src = cfg.bannerImage; }
+    if (bimg && dz.bannerImgOff) bimg.hidden = true;   // сама картинка баннера ставится в applyTheme: у повода может быть своя
     $("demoNote").hidden = !cfg.demo;
     var qs = "?a=" + encodeURIComponent(slug);
     var policy = cfg.legal && /^https:\/\//.test(cfg.legal.policyUrl || "") ? cfg.legal.policyUrl : "privacy" + qs;
@@ -250,16 +250,19 @@
   function applyTheme() {
     var w = isWinter(), dz = cfg.design || {}, T = cfg.texts || {}, hero = $("hero"), person = $("heroSanta");
     var IMG_RE = /^uploads\/heroes\/[a-z0-9-]+\.(webp|png|jpe?g)$/;
-    // свои картинки первого экрана: везде или (по галочке) только у зимних поводов
-    var own = w || !dz.ownWinterOnly;
-    var bg = own && IMG_RE.test(cfg.heroImage || "");
-    hero.classList.toggle("custom", bg); hero.style.backgroundImage = bg ? "url(" + cfg.heroImage + ")" : "";
-    var ownPerson = own && IMG_RE.test(cfg.heroPerson || "");
+    // картинки: свои у повода → общие из «Оформления» → стандартные по оформлению повода
+    var oc = curOcc() || {}, pick = function (k) { return IMG_RE.test(oc[k] || "") ? oc[k] : IMG_RE.test(cfg[k] || "") ? cfg[k] : ""; };
+    var bgImg = pick("heroImage"), personImg = pick("heroPerson"), bannerImg = pick("bannerImage");
+    hero.classList.toggle("custom", !!bgImg); hero.style.backgroundImage = bgImg ? "url(" + bgImg + ")" : "";
+    var ownPerson = !!personImg;
     person.classList.toggle("own", ownPerson);
+    person.hidden = !!(dz.personOff || oc.personOff);
+    var bimg = document.querySelector(".banner-img");
+    if (bimg && !dz.bannerImgOff) bimg.src = bannerImg || "assets/img/girl.webp";
     var th = themeNow();
     THEMES.forEach(function (t) { hero.classList.toggle("theme-" + t, t === th); });
-    if (window.bpSnowMode) window.bpSnowMode(dz.snow); // снег и конфетти — одна настройка: показывать или нет
-    if (ownPerson) { person.src = cfg.heroPerson; person.classList.remove("girl"); }
+    if (window.bpSnowMode) window.bpSnowMode(dz.snow); // анимация первого экрана (снег, конфетти, звёзды…) — одна настройка
+    if (ownPerson) { person.src = personImg; person.classList.remove("girl"); }
     else if (th === "winter" || th === "birthday") { person.src = th === "winter" ? "assets/img/santa.webp" : "assets/img/girl.webp"; person.classList.toggle("girl", th === "birthday"); }
     // у остальных оформлений своего персонажа нет: справа пусто, пока агентство не загрузит своё фото
     person.classList.toggle("is-none", !ownPerson && th !== "winter" && th !== "birthday");

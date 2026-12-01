@@ -411,7 +411,7 @@
     function shown(f) { return !f.hidden || !f.hidden(); }
     function form(r, i) {
       return '<div class="re-form">' + fields.filter(shown).map(function (f) {
-        if (f.type === "photo") return '<div class="re-photo"><span class="re-label">' + esc(f.label) + "</span>" + input(f, r, i) + "</div>";
+        if (f.type === "photo") return '<div class="re-photo' + (f.half ? " half" : "") + '"><span class="re-label">' + esc(f.label) + "</span>" + input(f, r, i) + "</div>";
         if (f.type === "checks") return '<div class="wide re-checkbox"><span class="re-label">' + esc(f.label) + "</span>" + input(f, r, i) + "</div>";
         if (f.type === "check") return '<label class="row wide">' + input(f, r, i) + " " + esc(f.label) + "</label>";
         return '<label class="' + (f.long || (isTextField(f) && fields.filter(isTextField).length === 1) ? "wide" : "") + '">' + esc(f.label) + input(f, r, i) + "</label>";
@@ -546,6 +546,9 @@
     ed.occasions = rowsEditor("Поводы", "Например, «Новый год» и «День рождения». Клиент сначала выбирает повод и видит только его персонажей, программы и допы — их поводы отмечаются ниже, у каждого персонажа и программы. Даты показа — каждый год, например 01.12 — 15.01; пусто — круглый год.", (cfg.occasions || []).map(function (o) { o = clone(o); if (!o.theme) o.theme = o.winter ? "winter" : "birthday"; return o; }),
       [{ k: "title", label: "Название", ph: "Например, «День рождения»" }, { k: "from", label: "Показывать с (ДД.ММ)", type: "md", ph: "01.12", short: "С" }, { k: "to", label: "по (ДД.ММ)", type: "md", ph: "15.01", short: "По" },
        { k: "theme", label: "Оформление первого экрана", short: "Оформление", type: "select", options: THEME_OPTS },
+       { k: "heroImage", label: "Свой фон первого экрана", type: "photo", kind: "ohero", half: 1 }, { k: "heroPerson", label: "Свой персонаж справа", type: "photo", kind: "operson", half: 1 },
+       { k: "bannerImage", label: "Своя картинка в баннере", type: "photo", kind: "obimg", half: 1 },
+       { k: "personOff", label: "Без персонажа справа на первом экране", short: "Персонаж", on: "скрыт", type: "check" },
        { k: "bannerTitle", label: "Свой баннер внизу страницы: заголовок (пусто — общий баннер)", ph: "Например, «Подарите ребёнку настоящий праздник!»", noSub: 1, long: 1 },
        { k: "bannerText", label: "Текст баннера этого повода", noSub: 1, long: 1 }],
       function () { return { id: uid("o"), title: "", from: "", to: "", theme: "classic" }; }, 12,
@@ -735,17 +738,17 @@
   function renderSettings() {
     var root = $("settingsForm"), D = cfg.design || {};
     var group = function (g) { return '<div class="card"><h2>' + esc(g[0]) + '</h2><div class="fields">' + g[1].map(adapt).map(fieldHtml).join("") + "</div></div>"; };
-    var logoCard = '<div class="card"><h2>Логотип и картинки</h2><div class="design-grid">' +
+    var multi = (cfg.occasions || []).length > 0;
+    var logoCard = '<div class="card"><h2>' + (multi ? "Логотип и общие картинки" : "Логотип и картинки") + "</h2>" + (multi ? '<p class="muted">Общие картинки — для поводов, у которых нет своих. Свои фон, персонажа и картинку баннера для каждого повода можно загрузить в «Цены и услуги» → «Поводы» → «Изменить». Если нет ни своих, ни общих, у повода стандартные картинки его оформления.</p>' : "") + '<div class="design-grid">' +
       '<div><h3>Логотип</h3><p class="muted">Рядом с названием на странице записи и в кабинете. PNG, JPG или WebP. Фото покажется круглой аватаркой, знак на прозрачном фоне — как есть.</p>' + imgBox("logo", "", cfg.logo) +
         '<label class="logo-link-f">Ссылка с логотипа, например ваш сайт или соцсеть<input data-path="logoLink" type="text" placeholder="https://" value="' + esc(cfg.logoLink || "") + '"></label></div>' +
-      '<div><h3>Фон первого экрана</h3><p class="muted">Своя фотография вместо общей зимней картинки. Лучше горизонтальная, от 1600 px в ширину.</p>' + imgBox("hero", "", cfg.heroImage) + "</div>" +
+      '<div><h3>Фон первого экрана</h3><p class="muted">Своя фотография вместо стандартного фона. Лучше горизонтальная, от 1600 px в ширину.</p>' + imgBox("hero", "", cfg.heroImage) + "</div>" +
       '<div><h3>Персонаж на первом экране</h3><p class="muted">Картинка справа от заголовка. Лучше PNG без фона, вертикальная.</p>' + imgBox("person", "", cfg.heroPerson) +
-      '<label class="row"><input type="checkbox" data-path="design.personOff"' + (D.personOff ? " checked" : "") + "> Не показывать персонажа</label>" +
-      '<label class="row"><input type="checkbox" data-path="design.ownWinterOnly"' + (D.ownWinterOnly ? " checked" : "") + "> Мои фон и персонаж — только для зимних поводов (у остальных — стандартное праздничное оформление)</label></div>" +
+      '<label class="row"><input type="checkbox" data-path="design.personOff"' + (D.personOff ? " checked" : "") + "> Не показывать персонажа</label></div>" +
       '<div><h3>Картинка в баннере</h3><p class="muted">Справа в баннере внизу страницы. Лучше PNG без фона.</p>' + imgBox("bimg", "", cfg.bannerImage) +
       '<label class="row"><input type="checkbox" data-path="design.bannerImgOff"' + (D.bannerImgOff ? " checked" : "") + "> Не показывать картинку в баннере</label></div>" +
       "</div>" +
-      '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Снег на странице записи (если снять галочку, снега не будет совсем)' +"</label></div><p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
+      '<div class="fields"><label class="row wide"><input type="checkbox" id="snowOn"' + ((D.snow || "on") !== "off" ? " checked" : "") + '> Анимация на первом экране: снег, конфетти, звёзды, лепестки — смотря какое оформление у повода. Если снять галочку, первый экран будет без анимации' +"</label></div><p class=\"muted\">Картинки сохраняются сразу, галочки и поля — кнопкой «Сохранить оформление» внизу.</p></div>";
     var pfCard = '<div class="card" id="pfCard"><h2>Портфолио</h2><p class="muted">Фото и видео ваших праздников внизу страницы записи, листаются слайдером. До 20 фото и 5 видео. Видео — файлом MP4 до 50 МБ или ссылкой на ролик VK Видео и Rutube. Если указать категории (например «На дому», «Утренники»), клиент сможет переключать их кнопками. Если поводов несколько, отметьте у фото, в каких его показывать: например, Деды Морозы — только в Новом году.</p>' +
       '<div class="fields"><label class="row wide"><input type="checkbox" data-path="portfolio.enabled"' + (getPath(cfg, "portfolio.enabled") ? " checked" : "") + "> Показывать портфолио на странице записи</label>" +
       '<label class="wide">Заголовок блока<input data-path="portfolio.title" maxlength="80" placeholder="Наши праздники" value="' + esc(getPath(cfg, "portfolio.title") || "") + '"></label></div>' +
@@ -914,8 +917,11 @@
   /* ---------- картинки: логотип, фон, фото составов ---------- */
   var IMG = {
     logo: { max: 400, empty: "Нет логотипа", def: "" },
-    hero: { max: 1920, empty: "Общая зимняя картинка", def: "../assets/img/winter-m.webp" },
-    person: { max: 900, empty: "Стандартный Дед Мороз", def: "../assets/img/santa.webp" },
+    hero: { max: 1920, empty: "Стандартный фон", def: "../assets/img/winter-m.webp" },
+    person: { max: 900, empty: "Стандартный персонаж", def: "../assets/img/santa.webp" },
+    ohero: { max: 1920, empty: "Общий или стандартный фон", def: "" },
+    operson: { max: 900, empty: "Общий или стандартный", def: "" },
+    obimg: { max: 1100, empty: "Общая или стандартная", def: "" },
     bimg: { max: 1100, empty: "Стандартная картинка", def: "../assets/img/girl.webp" },
     char: { max: 640, empty: "Иконка", def: "" },
     prog: { max: 400, empty: "Своя картинка", def: "" }
@@ -953,6 +959,12 @@
     if (kind === "hero") { if (path) cfg.heroImage = path; else delete cfg.heroImage; }
     if (kind === "person") { if (path) cfg.heroPerson = path; else delete cfg.heroPerson; }
     if (kind === "bimg") { if (path) cfg.bannerImage = path; else delete cfg.bannerImage; }
+    var OCCK = { ohero: "heroImage", operson: "heroPerson", obimg: "bannerImage" };
+    if (OCCK[kind]) {   // картинка повода: показываем в его форме, в настройках она уже сохранена
+      (cfg.occasions || []).forEach(function (o) { if (o.id === ch) { if (path) o[OCCK[kind]] = path; else delete o[OCCK[kind]]; } });
+      var ed0 = box.closest(".ed"); if (ed0) ed0.dispatchEvent(new CustomEvent("photo", { detail: { id: ch, path: path, k: OCCK[kind] } }));
+      return;
+    }
     if (kind === "char" || kind === "prog") {
       var list = kind === "char" ? cfg.characters : cfg.programs, key = kind === "char" ? "photo" : "img";
       (list || []).forEach(function (c) { if (c.id === ch) { if (path) c[key] = path; else delete c[key]; } });
@@ -971,7 +983,7 @@
   document.addEventListener("click", function (e) {
     if (!e.target.classList || !e.target.classList.contains("img-remove")) return;
     var box = e.target.closest(".img-box"), kind = box.dataset.kind;
-    if (!confirm(IMG[kind].def ? "Вернуть стандартную картинку?" : "Убрать картинку? Вместо неё будет иконка.")) return;
+    if (!confirm(/^o/.test(kind) ? "Убрать картинку повода? Будет общая или стандартная." : IMG[kind].def ? "Вернуть стандартную картинку?" : "Убрать картинку? Вместо неё будет иконка.")) return;
     api("image_remove", { kind: kind, char: box.dataset.char }).then(function () { imgDone(box, ""); flash("Готово"); }).catch(function (err) { flash(err.message, true); });
   });
 

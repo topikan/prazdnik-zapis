@@ -409,6 +409,9 @@ function portfolio_item_clean($x): ?array {
     // категория в галерее (например «Утренники», «На дому»): короткий текст, по желанию
     $cat = is_scalar($x['cat'] ?? null) ? mb_substr(trim(preg_replace('/\s+/u', ' ', (string)$x['cat'])), 0, 30) : '';
     $extra = $cat !== '' ? ['cat' => $cat] : [];
+    // в каких поводах показывать (id поводов); пусто — во всех
+    $occ = array_values(array_unique(array_filter(is_array($x['occ'] ?? null) ? $x['occ'] : [], fn($v) => is_string($v) && preg_match('~^[a-z0-9_-]{1,40}$~', $v))));
+    if ($occ) $extra['occ'] = array_slice($occ, 0, 20);
     // у видео — своя обложка и надписи на ней (например «Видеоэкскурсия» / «Познакомьтесь с нами»)
     if ($t === 'video' || $t === 'embed') {
         $pv = is_string($x['poster'] ?? null) ? $x['poster'] : '';

@@ -60,6 +60,14 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
     setting_set('demo_occasions4', ['at' => date('c')]);
 }
 if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
+// Демо, шестой шаг: повторно — фото с Дедами Морозами только в Новом году (раньше отметка терялась при сохранении)
+if ($a['slug'] === 'demo' && !setting_get('demo_occasions6')) {
+    $c = $a['cfg'];
+    foreach ($c['portfolio']['items'] ?? [] as $i => $it) if (empty($it['occ'])) $c['portfolio']['items'][$i]['occ'] = ['ny'];
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_occasions6', ['at' => date('c')]);
+}
 // Демо, пятый шаг: картинки дня рождения — фон, ведущий справа, мальчик и фон в баннере
 if ($a['slug'] === 'demo' && !setting_get('demo_occasions5')) {
     $c = $a['cfg']; $aid = (int)$a['id'];

@@ -263,8 +263,6 @@
     $("tHeroLead").classList.toggle("is-long", $("tHeroLead").textContent.length > 140);
     // подпись у кнопки «Заказать» и в окне после заявки
     $("confirmNote").textContent = $("sumNote").textContent = T.confirmNote || ""; $("confirmNote").hidden = !T.confirmNote;
-    $("pickBox").hidden = !pickOn();
-    if (solo()) $("pickNote").textContent = "Выберите дату и время, расскажите о празднике в пожеланиях. Я предложу программу и назову цену.";
     renderQuestions();
     applyTheme();
     renderPortfolio();
@@ -454,8 +452,7 @@
     [".topline .phone-pill", "Ваш телефон: клиент позвонит в одно нажатие", "below-right"],
     ["#hero h1", "Фон, персонажа справа, заголовок и подпись меняете в кабинете — можно поставить свои фото"],
     ["#ageBlock", "Возраст ребёнка: введите, например, 4, и программы не по возрасту станут недоступны. Спрашивается только там, где у программ задан возраст", "inside"],
-    ["#pickBox", "Клиент не знает, что выбрать? Оставит заявку на подбор: время бронируется, цену назовёте сами. Кнопку можно выключить"],
-    ["#characters", "Составы добавляете, удаляете и настраиваете сами: фото, название, подпись и плашку «Чаще всего выбирают»"],
+    ["#characters", "Составы добавляете, удаляете и настраиваете сами: фото, название, подпись и плашку «Чаще всего выбирают». Последняя карточка — для тех, кто не знает, что выбрать: заявка на подбор, цену назовёте сами"],
     ["#programs", "Свои программы: что входит и сколько длится. Цену задаёте для каждой программы и состава, а по длительности сайт сам считает, на сколько часов занят выезд с дорогой. Можно указать возраст: «от 6 лет»"],
     [".kids", "Здесь включено «ещё аниматор на каждые 10 детей»: поставьте 11 и больше, в итоге появится второй аниматор, а часы, где свободен только один, закроются. Можно просто доплату за ребёнка или за время, а «детей» заменить на «гостей»"],
     ["#step-2 .cal", "Цвет дня — загрузка: клиент сразу видит, где ещё много свободного времени", "inside"],
@@ -558,12 +555,15 @@
   var CHECK = '<span class="check" aria-hidden="true"><svg><use href="#i-check"/></svg></span>';
 
   function renderCharacters() {
+    var pick = pickOn() ? '<label class="card pick-card"><input type="radio" name="character" value="__pick"' + (state.pick ? " checked" : "") + ">" +
+      '<span class="card-body">' + CHECK + '<span class="who-art pick-art"><span class="pick-q" aria-hidden="true">?</span></span>' +
+      '<span class="card-text"><span class="card-title">Не знаю, помогите подобрать</span><span class="card-note">' + (solo() ? "Расскажите о празднике, я предложу программу и назову цену" : "Расскажите о празднике, мы предложим программу и назовём цену") + '</span><span class="card-price">Цена после подбора</span></span></span></label>' : "";
     $("characters").innerHTML = chars().map(function (c) {
       var min = null; progsFor(c.id).forEach(function (p) { var v = cfg.prices[c.id][p.id]; if (min == null || v < min) min = v; });
-      return '<label class="card"><input type="radio" name="character" value="' + esc(c.id) + '"' + (state.character === c.id ? " checked" : "") + ">" +
+      return '<label class="card"><input type="radio" name="character" value="' + esc(c.id) + '"' + (state.character === c.id && !state.pick ? " checked" : "") + ">" +
         '<span class="card-body">' + CHECK + whoArt(c) +
         '<span class="card-text"><span class="card-title">' + esc(c.title) + '</span><span class="card-note">' + esc(c.note) + '</span>' + (min == null ? "" : '<span class="card-price">от ' + rub(min) + "</span>") + "</span></span></label>";
-    }).join("");
+    }).join("") + pick;
   }
   function renderPrograms() {
     $("ageBlock").hidden = !askAgeNow();
@@ -829,7 +829,8 @@
     form.addEventListener("change", function (e) {
       var t = e.target;
       if (t.name === "occasion") { setOccasion(t.value); applyTheme(); renderPortfolio(); renderAddons(); renderCharacters(); renderPrograms(); renderCalendar(); renderTimes(); renderBar(); }
-      else if (t.name === "character") { state.character = t.value; fixProgram(); renderPrograms(); renderCalendar(); renderTimes(); renderBar(); }
+      else if (t.name === "character" && t.value === "__pick") { setPick(true); }
+      else if (t.name === "character") { var was = state.pick; state.character = t.value; state.pick = false; fixProgram(); if (was) setPick(false); else { renderPrograms(); renderCalendar(); renderTimes(); renderBar(); } }
       else if (t.name === "program") { state.program = t.value; renderCalendar(); renderTimes(); renderBar(); }
       else if (t.name === "time") { state.time = t.value; showError(null); renderBar(); }
       else if (t.name === "addon") { state.addons[t.value] = t.checked; renderBar(); }
@@ -854,11 +855,6 @@
       var v = this.value.replace(/\D/g, "").slice(0, 2); if (v !== "" && +v > 18) v = "18"; this.value = v;
       state.age = v; this.setAttribute("aria-invalid", "false"); showError(null);
       fixProgram(); renderPrograms(); renderCalendar(); renderTimes(); renderBar();
-    });
-    $("pickHelp").addEventListener("change", function () {
-      state.pick = this.checked; showError(null);
-      $("step-1").classList.toggle("picking", state.pick);
-      renderKids(); renderAddons(); renderCalendar(); renderTimes(); renderBar();
     });
     $("questions").addEventListener("input", function (e) {
       var id = e.target.dataset.q; if (!id) return;
@@ -930,6 +926,12 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("done").hidden) closeDone(); });
   }
 
+  // «Не знаю, помогите подобрать»: последняя карточка в «Кто приедет?»; программы прячутся, цену назовёт агентство
+  function setPick(on) {
+    state.pick = on; showError(null);
+    $("step-1").classList.toggle("picking", on);
+    renderPrograms(); renderKids(); renderAddons(); renderCalendar(); renderTimes(); renderBar();
+  }
   function submit() {
     var err = validate();
     if (err) { if (err.step && err.step !== state.step) goStep(err.step, true); showError(err); return; }

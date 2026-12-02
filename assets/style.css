@@ -196,7 +196,6 @@ a.logo-link:hover .logo-name { text-decoration: underline; text-underline-offset
 .pick-q { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; border: 3px dashed currentColor; font-size: 44px; font-weight: 800; line-height: 1; opacity: .8; }
 @media (max-width: 600px) { .pick-q { width: 52px; height: 52px; font-size: 30px; border-width: 2px; } }
 .picking .pick-hide { display: none; }
-.picking .kids { margin-top: 0; }
 .questions { display: grid; gap: 16px; margin-top: 22px; }
 .q-item { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .q-title { font-size: 14px; font-weight: 800; color: var(--ink); padding: 0; }

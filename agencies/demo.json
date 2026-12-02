@@ -190,8 +190,11 @@
   ],
   "kids": {
     "included": 5,
-    "max": 15,
-    "extraPrice": 300
+    "max": 30,
+    "extraPrice": 300,
+    "mode": "staff",
+    "staffPer": 10,
+    "staffPrice": 2500
   },
   "addons": [
     {
@@ -332,9 +335,23 @@
         "В детском саду"
       ],
       "required": false
+    },
+    {
+      "id": "qlikes",
+      "title": "Что любит именинник?",
+      "type": "many",
+      "options": [
+        "Супергерои",
+        "Принцессы",
+        "Пираты",
+        "Животные",
+        "Мультики"
+      ],
+      "required": false
     }
   ],
   "texts": {
     "confirmNote": "Перезвоним в течение 15 минут, чтобы подтвердить время. Оплата после праздника."
-  }
+  },
+  "askAge": true
 }

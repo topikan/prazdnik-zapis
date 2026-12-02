@@ -61,7 +61,6 @@ if (isset($in['age']) && $in['age'] !== '' && $in['age'] !== null) {
     if (!is_numeric($in['age']) || (int)$in['age'] < 0 || (int)$in['age'] > 18) fail('Проверьте возраст ребёнка');
     $age = (int)$in['age'];
 }
-if (!empty($cfg['askAge']) && $age === null) fail('Укажите возраст ребёнка');
 if (!$pick && $age !== null) {
     $pg = find_item($cfg['programs'], $o['program']);
     if ((!empty($pg['ageFrom']) && $age < $pg['ageFrom']) || (!empty($pg['ageTo']) && $age > $pg['ageTo']))
@@ -94,6 +93,10 @@ if ($vis = visible_occasions($cfg)) {
     if (!occasion_has_date($ocn, $o['date'])) fail('На эту дату повод «' . $ocn['title'] . '» недоступен');
     if (!empty($ocn['noAddons'])) $o['addons'] = [];
     elseif (!empty($ocn['addons'])) $o['addons'] = array_values(array_intersect($o['addons'], $ocn['addons']));
+}
+// Возраст обязателен, если агентство его спрашивает и у программ этого повода задан возраст
+if (!empty($cfg['askAge']) && $age === null) {
+    foreach ($cfg['programs'] as $pg0) if (empty($pg0['off']) && (!$ocn || in_array($pg0['id'], $ocn['progs'], true)) && (!empty($pg0['ageFrom']) || !empty($pg0['ageTo']))) fail('Укажите возраст ребёнка');
 }
 if (!$pick && !isset($cfg['prices'][$o['character']][$o['program']])) fail('Этот вариант сейчас недоступен, выберите другой');
 if (!in_array($o['time'], slot_times($cfg, $o['date']), true)) fail('Это время недоступно');

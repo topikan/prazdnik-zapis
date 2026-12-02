@@ -60,6 +60,17 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
     setting_set('demo_occasions4', ['at' => date('c')]);
 }
 if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
+// Демо, восьмой шаг: возраст ребёнка в дне рождения, ещё аниматор на каждые 10 детей, второй вопрос
+if ($a['slug'] === 'demo' && !setting_get('demo_stage1b')) {
+    $c = $a['cfg'];
+    $c['askAge'] = true;
+    $c['kids'] = array_merge(is_array($c['kids'] ?? null) ? $c['kids'] : [], ['mode' => 'staff', 'staffPer' => 10, 'staffPrice' => 2500, 'max' => 30]);
+    $ids = array_column($c['questions'] ?? [], 'id');
+    if (!in_array('qlikes', $ids, true)) $c['questions'][] = ['id' => 'qlikes', 'title' => 'Что любит именинник?', 'type' => 'many', 'options' => ['Супергерои', 'Принцессы', 'Пираты', 'Животные', 'Мультики'], 'required' => false];
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_stage1b', ['at' => date('c')]);
+}
 // Демо, седьмой шаг: новые возможности формы — возраст у программ дня рождения, «помогите подобрать», вопрос и подпись у кнопки
 if ($a['slug'] === 'demo' && !setting_get('demo_stage1')) {
     $c = $a['cfg'];

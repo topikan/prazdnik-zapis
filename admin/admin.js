@@ -677,7 +677,7 @@
     ed.kids.addEventListener("changed", function () { var m = kidsMode(); if (m === lastMode) return; lastMode = m; var r = ed.kids.get()[0]; if (m === "staff" && !r.staffPer) { r.staffPer = 10; r.staffPrice = r.staffPrice || 2000; } ed.kids.redraw(); });
     // Форма заказа: возраст ребёнка, «помогите подобрать», свои вопросы
     ed.form = rowsEditor("Форма заказа", "Что ещё спросить у клиента. Всё выключено по умолчанию.", [{ askAge: !!cfg.askAge, pickOn: !!(cfg.pickHelp || {}).on, pickMinutes: (cfg.pickHelp || {}).minutes || 60 }],
-      [{ k: "askAge", label: "Спрашивать возраст ребёнка в начале и показывать только подходящие программы (возраст задаётся у программы)", type: "check" },
+      [{ k: "askAge", label: "Спрашивать возраст ребёнка в начале и показывать только подходящие программы. Спрашивается в поводах, где у программ задан возраст", type: "check" },
        { k: "pickOn", label: "Кнопка «Не знаю, помогите подобрать»: заявка без персонажа и программы, цену назовёте сами", type: "check" },
        { k: "pickMinutes", label: "Сколько минут занимает такая заявка в расписании", type: "number", num: 1 }],
       function () { return {}; }, 0, { icon: "e-prog" });

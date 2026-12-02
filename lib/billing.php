@@ -130,6 +130,10 @@ function create_agency(string $slug, string $name, string $city, string $phone, 
         $tpl['texts'] = ['contSub' => 'Я перезвоню, чтобы подтвердить визит'];
     }
     unset($tpl['portfolio'], $tpl['backup'], $tpl['logo'], $tpl['heroImage']);
+    // возможности, включённые в демо для показа, у нового агентства выключены: оно включит их само
+    unset($tpl['askAge'], $tpl['pickHelp'], $tpl['questions'], $tpl['texts']['confirmNote']);
+    foreach ($tpl['programs'] ?? [] as $i => $p) unset($tpl['programs'][$i]['ageFrom'], $tpl['programs'][$i]['ageTo']);
+    $tpl['kids'] = ['included' => (int)($tpl['kids']['included'] ?? 5), 'max' => 15, 'extraPrice' => (int)($tpl['kids']['extraPrice'] ?? 300)];
     db()->prepare('INSERT INTO agencies (slug, config, active, created_at, paid_until, trial_until, email, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
         ->execute([$slug, json_encode($tpl, JSON_UNESCAPED_UNICODE), $active ? 1 : 0, date('Y-m-d H:i:s'), '', $trial, $email, $kind === 'solo' ? 'solo' : 'agency']);
     return (int)db()->lastInsertId();

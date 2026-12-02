@@ -80,6 +80,9 @@
     return "";
   }
   function ageOk(p) { if (state.age === "" || !p) return true; var a = +state.age; return !((+p.ageFrom && a < +p.ageFrom) || (+p.ageTo && a > +p.ageTo)); }
+  // Возраст спрашиваем, только если в этом поводе у программ задан возраст
+  function askAgeNow() { return !!cfg.askAge && progsAll().some(function (p) { return +p.ageFrom || +p.ageTo; }); }
+  function progsAll() { var oc = curOcc(); return cfg.programs.filter(function (p) { return !oc || oc.progs.indexOf(p.id) > -1; }); }
   function pickOn() { return !!(cfg.pickHelp && cfg.pickHelp.on); }
   // Как количество детей влияет на заказ: none | extra | unit | staff
   function kidsMode() { var m = cfg.kids.mode; return ["none", "extra", "unit", "staff"].indexOf(m) > -1 ? m : "extra"; }
@@ -260,7 +263,6 @@
     $("tHeroLead").classList.toggle("is-long", $("tHeroLead").textContent.length > 140);
     // подпись у кнопки «Заказать» и в окне после заявки
     $("confirmNote").textContent = $("sumNote").textContent = T.confirmNote || ""; $("confirmNote").hidden = !T.confirmNote;
-    $("ageBlock").hidden = !cfg.askAge;
     $("pickBox").hidden = !pickOn();
     if (solo()) $("pickNote").textContent = "Выберите дату и время, расскажите о празднике в пожеланиях. Я предложу программу и назову цену.";
     renderQuestions();
@@ -451,10 +453,11 @@
     [".topline .logo", "Ваш логотип и название агентства", "below"],
     [".topline .phone-pill", "Ваш телефон: клиент позвонит в одно нажатие", "below-right"],
     ["#hero h1", "Фон, персонажа справа, заголовок и подпись меняете в кабинете — можно поставить свои фото"],
+    ["#ageBlock", "Возраст ребёнка: введите, например, 4, и программы не по возрасту станут недоступны. Спрашивается только там, где у программ задан возраст", "inside"],
     ["#pickBox", "Клиент не знает, что выбрать? Оставит заявку на подбор: время бронируется, цену назовёте сами. Кнопку можно выключить"],
     ["#characters", "Составы добавляете, удаляете и настраиваете сами: фото, название, подпись и плашку «Чаще всего выбирают»"],
     ["#programs", "Свои программы: что входит и сколько длится. Цену задаёте для каждой программы и состава, а по длительности сайт сам считает, на сколько часов занят выезд с дорогой. Можно указать возраст: «от 6 лет»"],
-    [".kids", "Сколько детей входит в цену и доплату за каждого следующего настраиваете сами. Можно брать доплату за время или добавлять аниматора на каждые 10 детей, а «детей» заменить на «гостей»"],
+    [".kids", "Здесь включено «ещё аниматор на каждые 10 детей»: поставьте 11 и больше, в итоге появится второй аниматор, а часы, где свободен только один, закроются. Можно просто доплату за ребёнка или за время, а «детей» заменить на «гостей»"],
     ["#step-2 .cal", "Цвет дня — загрузка: клиент сразу видит, где ещё много свободного времени", "inside"],
     ["#step-2 .times", "Часы работы и сколько выездов одновременно задаёте вы. Занятое время скрывается само — по заявкам с сайта и заказам по телефону", "inside"],
     ["#step-2 .price-card", "Наценки на праздничные даты, вечерние часы и популярное время настраиваете сами"],
@@ -483,7 +486,7 @@
     $("guideHome").hidden = false;
     if (location.hostname.endsWith("github.io")) $("guideHome").href = "index.html";
     NOTES.forEach(function (n) {
-      var t = document.querySelector(n[0]); if (!t || (t.hidden && n[2])) return;
+      var t = document.querySelector(n[0]); if (!t || (t.hidden && n[2] && n[2] !== "inside")) return;   // внутри скрытого блока подсказка появится вместе с ним
       var tip = document.createElement("p"); tip.textContent = n[1];
       if (n[2] === "inside") { tip.className = "note-tip"; t.insertBefore(tip, t.firstChild); }
       else if (n[2]) { tip.className = "note-tip note-abs" + (n[2] === "below-right" ? " note-right" : ""); t.classList.add("has-note"); t.appendChild(tip); }
@@ -563,6 +566,7 @@
     }).join("");
   }
   function renderPrograms() {
+    $("ageBlock").hidden = !askAgeNow();
     $("programs").innerHTML = progsFor(state.character).map(function (p) {
       var ok = ageOk(p), at = ageText(p);
       return '<label class="card' + (ok ? "" : " is-age-off") + '"><input type="radio" name="program" value="' + esc(p.id) + '"' + (state.program === p.id ? " checked" : "") + (ok ? "" : " disabled") + ">" +
@@ -772,7 +776,7 @@
   var STEPS = 4;
   // Можно ли уйти с шага n дальше; если нет — что сказать и куда показать
   function stepError(n) {
-    if (n === 1 && cfg.askAge && state.age === "") return { msg: "Укажите, сколько лет ребёнку.", el: $("ageInput") };
+    if (n === 1 && askAgeNow() && state.age === "") return { msg: "Укажите, сколько лет ребёнку.", el: $("ageInput") };
     if (n === 1 && !state.pick && state.character && !state.program && progsFor(state.character).length) return { msg: "Для " + state.age + " " + plural(+state.age, "года", "лет", "лет") + " у этого состава нет подходящей программы. Выберите другой состав" + (pickOn() ? " или «Не знаю, помогите подобрать»." : "."), el: $("characters") };
     if (n === 1 && !state.pick && (!state.character || !state.program)) return { msg: "Выберите, кто приедет, и программу.", el: $("characters") };
     if (n === 2 && !state.date) return { msg: "Выберите дату в календаре.", el: $("days") };
@@ -944,7 +948,7 @@
       kids: state.kids, addons: addonsNow().map(function (a) { return a.id; }).filter(function (k) { return state.addons[k]; }), zone: state.zone,
       name: f.elements.name.value, phone: f.elements.phone.value, address: f.elements.address.value, comment: f.elements.comment.value,
       children: state.children, consent: f.elements.consent.checked, trap: f.elements.bp_trap.value,
-      pick: state.pick, age: state.age === "" ? null : +state.age, answers: state.answers,
+      pick: state.pick, age: state.age === "" || !askAgeNow() ? null : +state.age, answers: state.answers,
       expectedTotal: (calc(state.date, state.time) || {}).total // сервер сверит: если цена успела измениться, спросим ещё раз
     };
     fetch("api/order.php", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })

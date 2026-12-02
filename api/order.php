@@ -48,8 +48,36 @@ foreach (array_slice(is_array($in['children'] ?? null) ? $in['children'] : [], 0
     if ($cn !== '' || $ca !== '') $children[] = ['name' => $cn, 'age' => substr($ca, 0, 2)];
 }
 
-if (!find_item($cfg['characters'], $o['character']) || !find_item($cfg['programs'], $o['program'])) fail('Выберите персонажей и программу');
-if (!empty(find_item($cfg['characters'], $o['character'])['off']) || !empty(find_item($cfg['programs'], $o['program'])['off'])) fail('Этот вариант сейчас недоступен, выберите другой');
+// «Не знаю, помогите подобрать»: без персонажа и программы, цену назовёт агентство
+$pick = !empty($in['pick']) && !empty($cfg['pickHelp']['on']);
+if ($pick) { $o['character'] = ''; $o['program'] = ''; $o['addons'] = []; $o['pick'] = true; }
+else {
+    if (!find_item($cfg['characters'], $o['character']) || !find_item($cfg['programs'], $o['program'])) fail('Выберите персонажей и программу');
+    if (!empty(find_item($cfg['characters'], $o['character'])['off']) || !empty(find_item($cfg['programs'], $o['program'])['off'])) fail('Этот вариант сейчас недоступен, выберите другой');
+}
+// Возраст ребёнка: обязателен, если агентство его спрашивает; программа должна подходить по возрасту
+$age = null;
+if (isset($in['age']) && $in['age'] !== '' && $in['age'] !== null) {
+    if (!is_numeric($in['age']) || (int)$in['age'] < 0 || (int)$in['age'] > 18) fail('Проверьте возраст ребёнка');
+    $age = (int)$in['age'];
+}
+if (!empty($cfg['askAge']) && $age === null) fail('Укажите возраст ребёнка');
+if (!$pick && $age !== null) {
+    $pg = find_item($cfg['programs'], $o['program']);
+    if ((!empty($pg['ageFrom']) && $age < $pg['ageFrom']) || (!empty($pg['ageTo']) && $age > $pg['ageTo']))
+        fail('Программа «' . $pg['title'] . '» не подходит для ' . $age . ' ' . plural_ru($age, 'года', 'лет', 'лет') . '. Выберите другую.');
+}
+// Ответы на вопросы агентства
+$answers = [];
+$inAns = is_array($in['answers'] ?? null) ? $in['answers'] : [];
+foreach ($cfg['questions'] ?? [] as $q) {
+    $v = $inAns[$q['id']] ?? null;
+    if ($q['type'] === 'text') $a1 = is_scalar($v) ? $str($v, 300) : '';
+    elseif ($q['type'] === 'one') $a1 = is_string($v) && in_array($v, $q['options'], true) ? $v : '';
+    else $a1 = implode(', ', array_values(array_intersect($q['options'], array_filter(is_array($v) ? $v : [], 'is_string'))));
+    if ($a1 === '' && !empty($q['required'])) fail('Ответьте на вопрос «' . $q['title'] . '»');
+    if ($a1 !== '') $answers[] = ['q' => $q['title'], 'a' => $a1];
+}
 if (!find_item($cfg['zones'], $o['zone'])) fail('Выберите, куда ехать');
 if ($o['kids'] < 1 || $o['kids'] > (int)$cfg['kids']['max']) fail('Неверное количество детей');
 $known = array_column(array_filter($cfg['addons'] ?? [], function ($x) { return empty($x['off']); }), 'id'); // скрытые допы не принимаются
@@ -62,12 +90,12 @@ if ($vis = visible_occasions($cfg)) {
     $ocn = find_item($vis, in_str($in, 'occasion'));
     if (!$ocn && count($vis) === 1) $ocn = $vis[0];
     if (!$ocn) fail('Выберите повод праздника');
-    if (!in_array($o['character'], $ocn['chars'], true) || !in_array($o['program'], $ocn['progs'], true)) fail('Этот вариант недоступен для повода «' . $ocn['title'] . '», выберите другой');
+    if (!$pick && (!in_array($o['character'], $ocn['chars'], true) || !in_array($o['program'], $ocn['progs'], true))) fail('Этот вариант недоступен для повода «' . $ocn['title'] . '», выберите другой');
     if (!occasion_has_date($ocn, $o['date'])) fail('На эту дату повод «' . $ocn['title'] . '» недоступен');
     if (!empty($ocn['noAddons'])) $o['addons'] = [];
     elseif (!empty($ocn['addons'])) $o['addons'] = array_values(array_intersect($o['addons'], $ocn['addons']));
 }
-if (!isset($cfg['prices'][$o['character']][$o['program']])) fail('Этот вариант сейчас недоступен, выберите другой');
+if (!$pick && !isset($cfg['prices'][$o['character']][$o['program']])) fail('Этот вариант сейчас недоступен, выберите другой');
 if (!in_array($o['time'], slot_times($cfg, $o['date']), true)) fail('Это время недоступно');
 $lead = max(0, min(72, (int)($cfg['leadHours'] ?? 3)));
 if (agency_ts($cfg, $o['date'], $o['time']) < time() + $lead * 3600)
@@ -83,7 +111,9 @@ $phone = '+' . $phoneDigits;
 $st = db()->prepare("SELECT COUNT(*) FROM orders WHERE agency_id = ? AND phone = ? AND status IN ('new','confirmed') AND visit_date >= ?");
 $st->execute([$a['id'], $phone, agency_today($cfg)]);
 if ((int)$st->fetchColumn() >= 3) fail('С этого номера уже есть несколько заявок. Позвоните в агентство, если нужно ещё.', 429);
-$span = order_span($cfg, $o['program']);
+$span = order_span($cfg, $o['program'], $o['kids'], $pick);
+$teams = order_teams($cfg, $o['kids'], $pick);
+ensure_orders_teams();
 
 // --- бронь под блокировкой, чтобы последнее окно не забрали двое ---
 $pdo = db();
@@ -99,9 +129,9 @@ try {
     for ($i = 0; $i < $span; $i++) {
         $t = hhmm(minutes_of($o['time']) + $i * 60);
         if ($i > 0 && !in_array($t, $times, true)) break; // после последнего часа работы — уже не важно
-        if (free_teams($cfg, $occ, $o['date'], $t) < 1) {
+        if (free_teams($cfg, $occ, $o['date'], $t) < $teams) {
             if (is_mysql()) $pdo->rollBack(); else $pdo->exec('ROLLBACK');
-            fail('Это время только что заняли. Выберите другое.', 409);
+            fail($teams > 1 ? 'На это время не хватает свободных аниматоров (' . kids_count_text($cfg, $o['kids']) . '). Выберите другое время.' : 'Это время только что заняли. Выберите другое.', 409);
         }
     }
 
@@ -112,11 +142,12 @@ try {
         if (is_mysql()) $pdo->rollBack(); else $pdo->exec('ROLLBACK');
         json_out(['error' => 'Пока вы заполняли форму, цена на это время изменилась: теперь ' . number_format((int)$price['total'], 0, '', ' ') . ' ₽. Проверьте итог внизу и нажмите «Заказать» ещё раз.', 'priceChanged' => true, 'total' => $price['total']], 409);
     }
-    $data = ($ocn ? ['occasion' => $ocn['id']] : []) + ['character' => $o['character'], 'program' => $o['program'], 'kids' => $o['kids'], 'addons' => $o['addons'], 'zone' => $o['zone'], 'children' => $children, 'comment' => $comment];
+    $data = ($ocn ? ['occasion' => $ocn['id']] : []) + ['character' => $o['character'], 'program' => $o['program'], 'kids' => $o['kids'], 'addons' => $o['addons'], 'zone' => $o['zone'], 'children' => $children, 'comment' => $comment]
+        + ($pick ? ['pick' => true] : []) + ($age !== null ? ['age' => $age] : []) + ($answers ? ['answers' => $answers] : []) + ($teams > 1 ? ['teams' => $teams] : []);
     // токен для онлайн-предоплаты: знает только этот клиент, в базе хранится его хеш
     $payToken = bin2hex(random_bytes(24));
-    $pdo->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, data, name, phone, address, total, price_lines, status, created_at, pay_token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-        ->execute([$a['id'], $o['date'], $o['time'], $span, json_encode($data, JSON_UNESCAPED_UNICODE), $name, $phone, $address, $price['total'], json_encode($price['lines'], JSON_UNESCAPED_UNICODE), 'new', date('Y-m-d H:i:s'), hash('sha256', $payToken)]);
+    $pdo->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, teams, data, name, phone, address, total, price_lines, status, created_at, pay_token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        ->execute([$a['id'], $o['date'], $o['time'], $span, $teams, json_encode($data, JSON_UNESCAPED_UNICODE), $name, $phone, $address, $price['total'], json_encode($price['lines'], JSON_UNESCAPED_UNICODE), 'new', date('Y-m-d H:i:s'), hash('sha256', $payToken)]);
     $id = (int)$pdo->lastInsertId();
     if (is_mysql()) $pdo->commit(); else $pdo->exec('COMMIT');
 } catch (Throwable $e) {
@@ -135,5 +166,5 @@ if (random_int(1, 20) === 1) {
 // Ответ клиенту сразу, уведомления агентству — после, чтобы не задерживать страницу
 $prepay = prepay_online($a) ? prepay_amount($cfg, (int)$price['total']) : 0;
 respond_early(['ok' => true, 'id' => $id, 'total' => $price['total'], 'lines' => $price['lines'], 'payToken' => $prepay > 0 ? $payToken : '', 'prepay' => $prepay]);
-try { notify_order($a, $id, $o + ['occasion' => $ocn['title'] ?? ''], (int)$price['total']); } catch (Throwable $e) { error_log('notify: ' . $e->getMessage()); }
+try { notify_order($a, $id, $o + ['occasion' => $ocn['title'] ?? '', 'age' => $age, 'answers' => $answers, 'teams' => $teams], (int)$price['total']); } catch (Throwable $e) { error_log('notify: ' . $e->getMessage()); }
 exit;

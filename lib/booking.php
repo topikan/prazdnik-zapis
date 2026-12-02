@@ -19,10 +19,38 @@ function slot_times(array $cfg, string $date): array {
 }
 
 // Сколько часов занимает заказ: программа + дорога до следующего адреса
-function order_span(array $cfg, string $programId): int {
+function order_span(array $cfg, string $programId, int $kids = 0, bool $pick = false): int {
     $p = find_item($cfg['programs'], $programId);
-    $mins = ($p['minutes'] ?? 30) + (int)($cfg['travelMinutes'] ?? 30);
+    $mins = $pick ? (int)($cfg['pickHelp']['minutes'] ?? 60) : ($p['minutes'] ?? 30);
+    $mins += kids_extra_minutes($cfg, $kids) + (int)($cfg['travelMinutes'] ?? 30);
     return max(1, (int)ceil($mins / 60));
+}
+// Как количество детей (гостей, квартир…) влияет на заказ: kids.mode
+// none — никак; extra — доплата за каждого сверх «входит»; unit — доплата и минуты за каждого сверх «входит»;
+// staff — до staffPer детей один аниматор, дальше ещё по одному за каждые staffPer: доплата и ещё один выезд в расписании
+function kids_mode(array $cfg): string { $m = $cfg['kids']['mode'] ?? 'extra'; return in_array($m, ['none', 'extra', 'unit', 'staff'], true) ? $m : 'extra'; }
+function kids_over(array $cfg, int $kids): int { return max(0, $kids - (int)($cfg['kids']['included'] ?? 0)); }
+function kids_extra_minutes(array $cfg, int $kids): int { return kids_mode($cfg) === 'unit' ? kids_over($cfg, $kids) * (int)($cfg['kids']['extraMinutes'] ?? 0) : 0; }
+function kids_staff_extra(array $cfg, int $kids): int {
+    if (kids_mode($cfg) !== 'staff') return 0;
+    $per = max(1, (int)($cfg['kids']['staffPer'] ?? 10));
+    return max(0, (int)ceil(max(1, $kids) / $per) - 1);
+}
+function order_teams(array $cfg, int $kids, bool $pick = false): int { return $pick ? 1 : 1 + kids_staff_extra($cfg, $kids); }
+// Подпись счётчика: «детей», «гостей», «квартир» — как назвало агентство
+function kids_label_cap(array $cfg): string { $l = trim((string)($cfg['kids']['label'] ?? '')); return $l === '' ? '' : mb_strtoupper(mb_substr($l, 0, 1)) . mb_substr($l, 1); }
+// «12 детей» или «Гостей: 12»: своё слово агентства не склоняем
+function kids_count_text(array $cfg, int $n): string { $L = kids_label_cap($cfg); return $L === '' ? $n . ' ' . plural_ru($n, 'ребёнок', 'ребёнка', 'детей') : $L . ': ' . $n; }
+function kids_over_text(array $cfg, int $extra): string {
+    $L = kids_label_cap($cfg); $inc = (int)$cfg['kids']['included'];
+    return $L === '' ? 'Ещё ' . $extra . ' ' . plural_ru($extra, 'ребёнок', 'ребёнка', 'детей') . ' сверх ' . $inc : $L . ' сверх ' . $inc . ': ' . $extra;
+}
+// Колонка «сколько выездов занимает заказ» (дополнительные аниматоры); в старых базах добавляется при первом обращении
+function ensure_orders_teams(): void {
+    static $done = false; if ($done) return;
+    try { db()->query('SELECT teams FROM orders LIMIT 1'); }
+    catch (Throwable $e) { try { db()->exec('ALTER TABLE orders ADD COLUMN teams INT NOT NULL DEFAULT 1'); } catch (Throwable $e2) {} }
+    $done = true;
 }
 
 // Сколько выездов работает в этот день и час: обычное число из настроек или исключение на этот день
@@ -43,9 +71,10 @@ function busy_intervals(int $agencyId, string $from, string $to): array {
     $pdo = db();
     $out = [];
     $in = implode(',', array_fill(0, count(ACTIVE_STATUSES), '?'));
-    $st = $pdo->prepare("SELECT visit_date, visit_time, span FROM orders WHERE agency_id = ? AND visit_date BETWEEN ? AND ? AND status IN ($in)");
+    ensure_orders_teams();
+    $st = $pdo->prepare("SELECT visit_date, visit_time, span, teams FROM orders WHERE agency_id = ? AND visit_date BETWEEN ? AND ? AND status IN ($in)");
     $st->execute(array_merge([$agencyId, $from, $to], ACTIVE_STATUSES));
-    foreach ($st as $r) { $s = minutes_of($r['visit_time']); $out[$r['visit_date']][] = [$s, min(1440, $s + max(1, (int)$r['span']) * 60), 1]; }
+    foreach ($st as $r) { $s = minutes_of($r['visit_time']); $out[$r['visit_date']][] = [$s, min(1440, $s + max(1, (int)$r['span']) * 60), max(1, (int)$r['teams'])]; }
     $st = $pdo->prepare('SELECT visit_date, visit_time, teams FROM blocks WHERE agency_id = ? AND visit_date BETWEEN ? AND ?');
     $st->execute([$agencyId, $from, $to]);
     foreach ($st as $r) { $s = minutes_of($r['visit_time']); $out[$r['visit_date']][] = [$s, $s + 60, (int)$r['teams']]; }
@@ -102,6 +131,7 @@ function plural_ru(int $n, string $a, string $b, string $c): string {
 
 // Итоговая цена заказа. $free — сколько составов свободно на это время ДО этого заказа.
 function calc_price(array $cfg, array $o, int $free): array {
+    if (!empty($o['pick'])) return ['total' => 0, 'lines' => [['Подбор программы: стоимость уточнит ' . (($cfg['kind'] ?? '') === 'solo' ? 'исполнитель' : 'менеджер'), 0]]];
     $base = $cfg['prices'][$o['character']][$o['program']] ?? null;
     if ($base === null) throw new InvalidArgumentException('Нет такой программы');
     $char = find_item($cfg['characters'], $o['character']);
@@ -112,8 +142,12 @@ function calc_price(array $cfg, array $o, int $free): array {
     $lines[] = [$char['title'] . ', ' . $prog['minutes'] . ' мин' . ($mult != 1 ? ' (' . mb_strtolower($label) . ')' : ''), $program];
     $surge = surge_for($cfg, $free, cap_at($cfg, $o['date'], $o['time']));
     if ($surge['plus'] > 0) $lines[] = ['Наценка за спрос +' . round($surge['plus'] * 100) . '%', round100($program * $surge['plus'])];
-    $extra = max(0, $o['kids'] - (int)$cfg['kids']['included']);
-    if ($extra) $lines[] = ['Ещё ' . $extra . ' ' . plural_ru($extra, 'ребёнок', 'ребёнка', 'детей') . ' сверх ' . $cfg['kids']['included'], $extra * (int)$cfg['kids']['extraPrice']];
+    $mode = kids_mode($cfg);
+    $extra = kids_over($cfg, (int)$o['kids']);
+    if (($mode === 'extra' || $mode === 'unit') && $extra && (int)$cfg['kids']['extraPrice'] > 0)
+        $lines[] = [kids_over_text($cfg, $extra) . ($mode === 'unit' && !empty($cfg['kids']['extraMinutes']) ? ', +' . ($extra * (int)$cfg['kids']['extraMinutes']) . ' мин' : ''), $extra * (int)$cfg['kids']['extraPrice']];
+    $staff = kids_staff_extra($cfg, (int)$o['kids']);
+    if ($staff) $lines[] = ['Ещё ' . $staff . ' ' . plural_ru($staff, 'аниматор', 'аниматора', 'аниматоров') . ' (' . kids_count_text($cfg, (int)$o['kids']) . ')', $staff * (int)($cfg['kids']['staffPrice'] ?? 0)];
     if (!empty($cfg['promo']['percent']) && agency_today($cfg) <= ($cfg['promo']['until'] ?? '')) {
         $lines[] = ['Скидка за раннее бронирование −' . $cfg['promo']['percent'] . '%', -round100($program * $cfg['promo']['percent'] / 100)];
     }
@@ -262,6 +296,10 @@ function normalize_config(array $c, array &$err): array {
     foreach ($list($c['programs'] ?? [], 20) as $x) {
         $i = $id($x['id'] ?? ''); if ($i === '') continue;
         $pg = ['id' => $i, 'title' => $str($x['title'] ?? '', 80), 'minutes' => $int($x['minutes'] ?? 30, 5, 600, 30), 'note' => $str($x['note'] ?? '', 160), 'icon' => $icons($x['icon'] ?? '', ['gift', 'tree', 'ball', 'cake', 'balloon', 'star', 'music', 'own', 'none'], 'tree')];
+        // возраст детей, для которых программа: 0 — без ограничения
+        $af = $int($x['ageFrom'] ?? 0, 0, 18, 0); $at = $int($x['ageTo'] ?? 0, 0, 18, 0);
+        if ($at && $af > $at) [$af, $at] = [$at, $af];
+        if ($af) $pg['ageFrom'] = $af; if ($at) $pg['ageTo'] = $at;
         if (is_string($x['img'] ?? null) && preg_match('~^uploads/chars/[a-z0-9-]+\.(webp|png|jpe?g)$~', $x['img'])) $pg['img'] = $x['img'];
         if ($pg['icon'] === 'own' && empty($pg['img'])) $pg['icon'] = 'gift';   // «своя картинка», но её не загрузили
         $o['programs'][] = $pg + (!empty($x['off']) ? ['off' => true] : []);
@@ -330,6 +368,29 @@ function normalize_config(array $c, array &$err): array {
     $k = is_array($c['kids'] ?? null) ? $c['kids'] : [];
     $kmax = $int($k['max'] ?? 15, 1, 50, 15);
     $o['kids'] = ['included' => $int($k['included'] ?? 5, 0, $kmax, min(5, $kmax)), 'max' => $kmax, 'extraPrice' => $int($k['extraPrice'] ?? 0, 0, 100000, 0)];
+    $o['kids']['mode'] = in_array($k['mode'] ?? '', ['none', 'extra', 'unit', 'staff'], true) ? $k['mode'] : 'extra';
+    $kl = $str($k['label'] ?? '', 30); if ($kl !== '') $o['kids']['label'] = $kl;
+    if ($o['kids']['mode'] === 'unit') $o['kids']['extraMinutes'] = $int($k['extraMinutes'] ?? 0, 0, 120, 0);
+    if ($o['kids']['mode'] === 'staff') { $o['kids']['staffPer'] = $int($k['staffPer'] ?? 10, 1, 50, 10); $o['kids']['staffPrice'] = $int($k['staffPrice'] ?? 0, 0, 100000, 0); }
+    // Спросить возраст ребёнка в начале и показывать только подходящие программы
+    $o['askAge'] = !empty($c['askAge']);
+    // «Не знаю, помогите подобрать»: заявка без персонажа и программы, время занимает minutes
+    $ph = is_array($c['pickHelp'] ?? null) ? $c['pickHelp'] : [];
+    $o['pickHelp'] = ['on' => !empty($ph['on']), 'minutes' => $int($ph['minutes'] ?? 60, 30, 600, 60)];
+    // Свои вопросы в форме заказа
+    $o['questions'] = [];
+    foreach ($list($c['questions'] ?? [], 10) as $x) {
+        $i = $id($x['id'] ?? ''); $t = $str($x['title'] ?? '', 120); if ($i === '' || $t === '') continue;
+        $type = in_array($x['type'] ?? '', ['one', 'many', 'text'], true) ? $x['type'] : 'text';
+        $q = ['id' => $i, 'title' => $t, 'type' => $type, 'required' => !empty($x['required'])];
+        if ($type !== 'text') {
+            $opts = is_array($x['options'] ?? null) ? $x['options'] : preg_split('/\r?\n/', (string)($x['options'] ?? ''));
+            $q['options'] = array_values(array_unique(array_filter(array_map(function ($v) use ($str) { return $str($v, 60); }, array_slice($opts, 0, 10)), 'strlen')));
+            if (count($q['options']) < 2) { $err[] = 'В вопросе «' . $t . '» нужно хотя бы два варианта ответа'; continue; }
+        }
+        $o['questions'][] = $q;
+    }
+    if (count(array_unique(array_column($o['questions'], 'id'))) !== count($o['questions'])) $err[] = 'Повторяются вопросы в форме заказа';
     $o['addons'] = [];
     foreach ($list($c['addons'] ?? [], 30) as $x) {
         $i = $id($x['id'] ?? ''); if ($i === '') continue;
@@ -383,7 +444,7 @@ function normalize_config(array $c, array &$err): array {
     $tx = is_array($c['texts'] ?? null) ? $c['texts'] : [];
     $o['texts'] = [];
     foreach (['occTitle' => 60, 'heroTitle' => 60, 'heroAccent' => 60, 'heroLead' => 200, 'whoTitle' => 60, 'whoSub' => 120, 'progTitle' => 60, 'progSub' => 120, 'dateTitle' => 60, 'dateSub' => 120,
-        'extraTitle' => 60, 'extraSub' => 120, 'zoneTitle' => 60, 'contTitle' => 60, 'contSub' => 120] as $k => $max) { $v = $str($tx[$k] ?? '', $max); if ($v !== '') $o['texts'][$k] = $v; }
+        'extraTitle' => 60, 'extraSub' => 120, 'zoneTitle' => 60, 'contTitle' => 60, 'contSub' => 120, 'confirmNote' => 160] as $k => $max) { $v = $str($tx[$k] ?? '', $max); if ($v !== '') $o['texts'][$k] = $v; }
     // Портфолио: фото и видео агентства на странице записи. Файлы добавляются и убираются отдельными действиями.
     $pf = is_array($c['portfolio'] ?? null) ? $c['portfolio'] : [];
     $o['portfolio'] = ['enabled' => !empty($pf['enabled']), 'title' => $str($pf['title'] ?? '', 80), 'items' => []];

@@ -39,7 +39,7 @@
   var cfg = null;
   var slug = "demo";
   var q = new URLSearchParams(location.search).get("a");
-  var state = { step: 1, occasion: null, character: null, program: null, kids: 1, date: null, time: null, addons: {}, zone: null, month: 0, children: [{ name: "", age: "" }] };
+  var state = { step: 1, occasion: null, character: null, program: null, kids: 1, date: null, time: null, addons: {}, zone: null, month: 0, children: [{ name: "", age: "" }], age: "", pick: false, answers: {} };
   var PHOTO_RE = /^uploads\/chars\/[a-z0-9-]+\.(webp|png|jpe?g)$/;
   var months = [];
 
@@ -71,6 +71,24 @@
   function hasPrice(c, p) { return !!(cfg.prices[c] && cfg.prices[c][p] != null); }
   // персонажи и программы, которые можно выбрать сейчас
   function chars() { var oc = curOcc(); return cfg.characters.filter(function (c) { return !oc || oc.chars.indexOf(c.id) > -1; }); }
+  // возраст ребёнка и ограничения программы: «от 6 лет», «3–7 лет», «до 7 лет»
+  function ageText(p) {
+    var f = +p.ageFrom || 0, t = +p.ageTo || 0;
+    if (f && t) return f === t ? f + " " + plural(f, "год", "года", "лет") : f + "–" + t + " " + plural(t, "год", "года", "лет");
+    if (f) return "от " + f + " " + plural(f, "года", "лет", "лет");
+    if (t) return "до " + t + " " + plural(t, "года", "лет", "лет");
+    return "";
+  }
+  function ageOk(p) { if (state.age === "" || !p) return true; var a = +state.age; return !((+p.ageFrom && a < +p.ageFrom) || (+p.ageTo && a > +p.ageTo)); }
+  function pickOn() { return !!(cfg.pickHelp && cfg.pickHelp.on); }
+  // Как количество детей влияет на заказ: none | extra | unit | staff
+  function kidsMode() { var m = cfg.kids.mode; return ["none", "extra", "unit", "staff"].indexOf(m) > -1 ? m : "extra"; }
+  function kidsOver() { return Math.max(0, state.kids - (+cfg.kids.included || 0)); }
+  function staffExtra() { return kidsMode() === "staff" ? Math.max(0, Math.ceil(Math.max(1, state.kids) / Math.max(1, +cfg.kids.staffPer || 10)) - 1) : 0; }
+  function teamsNeeded() { return state.pick ? 1 : 1 + staffExtra(); }
+  function kidsLabel() { var l = String(cfg.kids.label || "").trim(); return l ? l.charAt(0).toUpperCase() + l.slice(1) : ""; }
+  function kidsCount(n) { var L = kidsLabel(); return L ? L + ": " + n : n + " " + plural(n, "ребёнок", "ребёнка", "детей"); }
+  function money(pr) { return !pr ? "—" : pr.pick ? "уточним" : rub(pr.total); }
   function progsFor(cid) { var oc = curOcc(); return cfg.programs.filter(function (p) { return (!oc || oc.progs.indexOf(p.id) > -1) && hasPrice(cid, p.id); }); }
   // есть ли у повода хоть один день, на который ещё можно записаться
   function occOpen(oc) {
@@ -129,6 +147,7 @@
   function loadLevel(load) { return load < 0.4 ? 1 : load < 0.7 ? 2 : 3; }
 
   function calc(date, time) {
+    if (state.pick) return { total: 0, lines: [["Подбор программы: стоимость уточнит " + (solo() ? "исполнитель" : "менеджер"), 0]], mult: 1, label: "", surge: { plus: 0, label: "" }, pick: true };
     var base = cfg.prices[state.character] && cfg.prices[state.character][state.program];
     if (base == null) return null;
     var m = date ? multFor(date, time) : { mult: 1, label: "" };
@@ -143,8 +162,11 @@
       if (min) surge = min;
     }
     if (surge.plus) lines.push(["Наценка за спрос +" + Math.round(surge.plus * 100) + "%", round100(program * surge.plus)]);
-    var extra = Math.max(0, state.kids - cfg.kids.included);
-    if (extra) lines.push(["Ещё " + extra + " " + plural(extra, "ребёнок", "ребёнка", "детей") + " сверх " + cfg.kids.included, extra * cfg.kids.extraPrice]);
+    var mode = kidsMode(), extra = kidsOver();
+    if ((mode === "extra" || mode === "unit") && extra && +cfg.kids.extraPrice > 0)
+      lines.push([(kidsLabel() ? kidsLabel() + " сверх " + cfg.kids.included + ": " + extra : "Ещё " + extra + " " + plural(extra, "ребёнок", "ребёнка", "детей") + " сверх " + cfg.kids.included) + (mode === "unit" && +cfg.kids.extraMinutes ? ", +" + extra * cfg.kids.extraMinutes + " мин" : ""), extra * cfg.kids.extraPrice]);
+    var st = staffExtra();
+    if (st) lines.push(["Ещё " + st + " " + plural(st, "аниматор", "аниматора", "аниматоров") + " (" + kidsCount(state.kids) + ")", st * (+cfg.kids.staffPrice || 0)]);
     if (promoActive()) lines.push(["Скидка за раннее бронирование −" + cfg.promo.percent + "%", -round100(program * cfg.promo.percent / 100)]);
     addonsNow().forEach(function (a) { if (state.addons[a.id]) lines.push([a.title, a.price]); });
     var z = find(cfg.zones, state.zone);
@@ -162,12 +184,14 @@
   }
   function span() {
     var prog = find(cfg.programs, state.program);
-    return Math.max(1, Math.ceil(((prog ? prog.minutes : 30) + (cfg.travelMinutes == null ? 30 : +cfg.travelMinutes)) / 60));
+    var mins = state.pick ? (+(cfg.pickHelp || {}).minutes || 60) : (prog ? prog.minutes : 30);
+    if (!state.pick && kidsMode() === "unit") mins += kidsOver() * (+cfg.kids.extraMinutes || 0);
+    return Math.max(1, Math.ceil((mins + (cfg.travelMinutes == null ? 30 : +cfg.travelMinutes)) / 60));
   }
   function slotsFor(date) {
     var from = minutes(cfg.hours.from), to = minutes(cfg.hours.to);
     if (cfg.hours.lastDay && cfg.hours.lastDay.date === date) to = minutes(cfg.hours.lastDay.to);
-    var list = [], sp = span();
+    var list = [], sp = span(), need = teamsNeeded();
     // сегодня показываем только часы, до которых осталось не меньше leadHours
     var lead = cfg.leadHours == null ? 3 : +cfg.leadHours, now = agencyNow(), earliest = -1;
     if (date < now.date) return [];
@@ -176,8 +200,9 @@
     for (var t = from; t <= to; t += 60) {
       if (t < earliest) continue;
       var free = freeAt(date, hhmm(t));
+      if (free < need) free = 0;   // на много детей нужно несколько аниматоров сразу
       // визит вместе с дорогой может занять несколько часов: все они должны быть свободны
-      for (var i = 1; i < sp && free > 0; i++) if (t + i * 60 <= to && freeAt(date, hhmm(t + i * 60)) < 1) free = 0;
+      for (var i = 1; i < sp && free > 0; i++) if (t + i * 60 <= to && freeAt(date, hhmm(t + i * 60)) < need) free = 0;
       list.push({ time: hhmm(t), end: hhmm(t + 60), free: free, cap: capAt(date, hhmm(t)) });
     }
     return list;
@@ -233,6 +258,12 @@
     var T = cfg.texts || {};
     Object.keys(TEXT_IDS).forEach(function (k) { if (T[k] && $(TEXT_IDS[k])) $(TEXT_IDS[k]).textContent = T[k]; });
     $("tHeroLead").classList.toggle("is-long", $("tHeroLead").textContent.length > 140);
+    // подпись у кнопки «Заказать» и в окне после заявки
+    $("confirmNote").textContent = $("sumNote").textContent = T.confirmNote || ""; $("confirmNote").hidden = !T.confirmNote;
+    $("ageBlock").hidden = !cfg.askAge;
+    $("pickBox").hidden = !pickOn();
+    if (solo()) $("pickNote").textContent = "Выберите дату и время, расскажите о празднике в пожеланиях. Я предложу программу и назову цену.";
+    renderQuestions();
     applyTheme();
     renderPortfolio();
     renderGuide();
@@ -420,15 +451,18 @@
     [".topline .logo", "Ваш логотип и название агентства", "below"],
     [".topline .phone-pill", "Ваш телефон: клиент позвонит в одно нажатие", "below-right"],
     ["#hero h1", "Фон, персонажа справа, заголовок и подпись меняете в кабинете — можно поставить свои фото"],
+    ["#pickBox", "Клиент не знает, что выбрать? Оставит заявку на подбор: время бронируется, цену назовёте сами. Кнопку можно выключить"],
     ["#characters", "Составы добавляете, удаляете и настраиваете сами: фото, название, подпись и плашку «Чаще всего выбирают»"],
-    ["#programs", "Свои программы: что входит и сколько длится. Цену задаёте для каждой программы и состава, а по длительности сайт сам считает, на сколько часов занят выезд с дорогой"],
-    [".kids", "Сколько детей входит в цену и доплату за каждого следующего ребёнка настраиваете сами"],
+    ["#programs", "Свои программы: что входит и сколько длится. Цену задаёте для каждой программы и состава, а по длительности сайт сам считает, на сколько часов занят выезд с дорогой. Можно указать возраст: «от 6 лет»"],
+    [".kids", "Сколько детей входит в цену и доплату за каждого следующего настраиваете сами. Можно брать доплату за время или добавлять аниматора на каждые 10 детей, а «детей» заменить на «гостей»"],
     ["#step-2 .cal", "Цвет дня — загрузка: клиент сразу видит, где ещё много свободного времени", "inside"],
     ["#step-2 .times", "Часы работы и сколько выездов одновременно задаёте вы. Занятое время скрывается само — по заявкам с сайта и заказам по телефону", "inside"],
     ["#step-2 .price-card", "Наценки на праздничные даты, вечерние часы и популярное время настраиваете сами"],
     ["#addons", "Дополнительные услуги с вашими ценами: добавляете, убираете и меняете сами"],
     ["#zones", "Районы выезда и доплату за дорогу настраиваете сами"],
     ["#step-4 .contact-grid", "Заявка сразу придёт вам в Telegram и на почту. Удобно: не нужно переписываться, все контакты клиента уже в панели"],
+    ["#questions", "Свои вопросы клиенту: с вариантами ответа или текстом. Ответы придут в заявке и в Telegram"],
+    ["#confirmNote", "Своя подпись у кнопки «Заказать»: про предоплату, звонок или что угодно"],
     ["#step-4 .consent-box", "Согласие и политика обработки данных с вашими реквизитами — готовы автоматически"],
     ["#summary h2", "Итог считается сам по вашему прайсу, со всеми наценками и скидками — клиент видит цену до звонка"],
     ["#portfolio .pf-title", "Ваше портфолио: фото и видео с праздников. Заголовок меняете, блок можно выключить"],
@@ -530,9 +564,10 @@
   }
   function renderPrograms() {
     $("programs").innerHTML = progsFor(state.character).map(function (p) {
-      return '<label class="card"><input type="radio" name="program" value="' + esc(p.id) + '"' + (state.program === p.id ? " checked" : "") + ">" +
+      var ok = ageOk(p), at = ageText(p);
+      return '<label class="card' + (ok ? "" : " is-age-off") + '"><input type="radio" name="program" value="' + esc(p.id) + '"' + (state.program === p.id ? " checked" : "") + (ok ? "" : " disabled") + ">" +
         '<span class="card-body">' + CHECK + progHead(p) +
-        '<span class="card-text"><span class="card-title">' + esc(p.title) + '</span><span class="card-note">' + esc(p.note) + "</span>" +
+        '<span class="card-text">' + (at ? '<span class="prog-age">' + esc(at) + (ok ? "" : ", не подходит") + "</span>" : "") + '<span class="card-title">' + esc(p.title) + '</span><span class="card-note">' + esc(p.note) + "</span>" +
         '<span class="prog-min"><svg aria-hidden="true"><use href="#i-clock"/></svg>' + esc(p.minutes) + ' мин</span><span class="card-price">' + rub(cfg.prices[state.character][p.id]) + "</span></span></span></label>";
     }).join("");
   }
@@ -566,8 +601,8 @@
     return false;
   }
   function fixProgram() {
-    var pl = progsFor(state.character);
-    if (!find(pl, state.program)) state.program = (pl[1] || pl[0] || {}).id || null;
+    var pl = progsFor(state.character), ok = pl.filter(ageOk);
+    if (!find(ok, state.program)) state.program = (ok.length === pl.length ? (ok[1] || ok[0]) : ok[0] || {}).id || null;
   }
   function renderKids() {
     $("kidsValue").textContent = state.kids;
@@ -576,9 +611,15 @@
     // Нельзя сделать детей меньше, чем вписано имён: сначала убрать ребёнка крестиком
     $("kidsMinus").disabled = state.kids <= 1 || (state.kids <= state.children.length && lastFilled);
     $("kidsPlus").disabled = state.kids >= cfg.kids.max;
-    $("kidsNote").textContent = cfg.kids.extraPrice > 0 && cfg.kids.included < cfg.kids.max
-      ? "До " + cfg.kids.included + " " + plural(cfg.kids.included, "ребёнка", "детей", "детей") + " — в цене, дальше +" + rub(cfg.kids.extraPrice) + " за ребёнка"
-      : "Количество детей на цену не влияет, до " + cfg.kids.max + " на один праздник.";
+    var L = kidsLabel(), k = cfg.kids, mode = kidsMode(), inc = +k.included || 0, note;
+    $("kidsLabel").textContent = "Количество " + (L ? L.toLowerCase() : "детей");
+    var per = L ? " за каждого" : " за ребёнка", upTo = L ? "До " + inc + " — в цене" : "До " + inc + " " + plural(inc, "ребёнка", "детей", "детей") + " — в цене";
+    if (state.pick) note = "До " + k.max + " на один праздник. Программу подберём под это количество.";
+    else if (mode === "staff" && +k.staffPer < k.max) note = "До " + k.staffPer + (L ? "" : " " + plural(+k.staffPer, "ребёнка", "детей", "детей")) + " — один аниматор. Дальше ещё один на каждые " + k.staffPer + (+k.staffPrice ? ", +" + rub(k.staffPrice) + " за каждого" : "") + ".";
+    else if (mode === "unit" && inc < k.max && (+k.extraPrice || +k.extraMinutes)) note = upTo + ", дальше" + (+k.extraPrice ? " +" + rub(k.extraPrice) : "") + (+k.extraMinutes ? " +" + k.extraMinutes + " мин" : "") + per + ".";
+    else if (mode !== "none" && mode !== "staff" && +k.extraPrice > 0 && inc < k.max) note = upTo + ", дальше +" + rub(k.extraPrice) + per;
+    else note = (L ? "На цену не влияет" : "Количество детей на цену не влияет") + ", до " + k.max + " на один праздник.";
+    $("kidsNote").textContent = note;
   }
 
   function buildMonths() {
@@ -650,7 +691,7 @@
       var diff = pr && base && pr.total !== base.total;
       var lab = el("label", "slot");
       lab.innerHTML = '<input type="radio" name="time" value="' + s.time + '"' + (dis ? " disabled" : "") + (state.time === s.time ? " checked" : "") + ">" +
-        "<span><b>" + s.time + '<i class="t-end"> – ' + s.end + "</i></b>" + (dis ? "<em>занято</em>" : pr ? '<em class="' + (diff ? "up" : "") + '">' + rub(pr.total) + "</em>" : "") + "</span>";
+        "<span><b>" + s.time + '<i class="t-end"> – ' + s.end + "</i></b>" + (dis ? "<em>занято</em>" : pr && pr.pick ? "<em>свободно</em>" : pr ? '<em class="' + (diff ? "up" : "") + '">' + rub(pr.total) + "</em>" : "") + "</span>";
       grid.appendChild(lab);
     });
   }
@@ -660,19 +701,19 @@
     $("pcSurge").hidden = true;
     if (!state.date) {
       $("pcLabel").textContent = "Стоимость";
-      $("pcPrice").textContent = pr ? "от " + rub(pr.total) : "—";
+      $("pcPrice").textContent = pr && pr.pick ? "Уточним после подбора" : pr ? "от " + rub(pr.total) : "—";
       $("pcDemand").textContent = "Зависит от даты и от того, насколько разобрано время";
       return;
     }
     $("pcLabel").textContent = "Стоимость " + short(state.date) + (state.time ? ", " + state.time : "");
-    $("pcPrice").textContent = pr ? (state.time ? "" : "от ") + rub(pr.total) : "—";
+    $("pcPrice").textContent = pr && pr.pick ? "Уточним после подбора" : pr ? (state.time ? "" : "от ") + rub(pr.total) : "—";
     var lv = loadLevel(dayLoad(state.date));
     $("pcDemand").textContent = "Загрузка дня: " + ["", "низкая", "средняя", "высокая"][lv] + (pr && pr.label ? ". " + pr.label : "");
     if (state.time && pr && pr.surge.plus) { $("pcSurge").textContent = pr.surge.label + ": +" + Math.round(pr.surge.plus * 100) + "%"; $("pcSurge").hidden = false; }
   }
 
   function renderAddons() {
-    var none = !addonsNow().length; ["tExtraTitle", "tExtraSub", "addons"].forEach(function (id) { $(id).hidden = none; }); // у повода нет допов — блока нет
+    var none = !addonsNow().length || state.pick; ["tExtraTitle", "tExtraSub", "addons"].forEach(function (id) { $(id).hidden = none; }); // у повода нет допов — блока нет
     $("addons").innerHTML = addonsNow().map(function (a) {
       return '<label class="tile"><input type="checkbox" name="addon" value="' + esc(a.id) + '"' + (state.addons[a.id] ? " checked" : "") + ">" +
         '<span class="tile-body">' + CHECK + '<svg class="t-ico" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-add-' + (ADDON_ICONS.indexOf(a.icon) > -1 ? a.icon : "star") + '"/></svg><span class="tile-title">' + esc(a.title) + '</span><span class="tile-note">' + esc(a.note) + '</span><span class="tile-price">+' + rub(a.price) + "</span></span></label>";
@@ -682,6 +723,19 @@
     }).join("");
   }
 
+  // Свои вопросы агентства в форме заказа
+  function renderQuestions() {
+    var qs = cfg.questions || [], box = $("questions");
+    box.hidden = !qs.length;
+    box.innerHTML = qs.map(function (q) {
+      var opt = q.required ? "" : ' <span class="optional">необязательно</span>', a = state.answers[q.id];
+      if (q.type === "text") return '<label class="q-item field" data-q="' + esc(q.id) + '"><span class="q-title">' + esc(q.title) + opt + '</span><textarea rows="2" maxlength="300" data-q="' + esc(q.id) + '">' + esc(a || "") + "</textarea></label>";
+      return '<fieldset class="q-item" data-q="' + esc(q.id) + '"><legend class="q-title">' + esc(q.title) + opt + '</legend><div class="chips">' + (q.options || []).map(function (o) {
+        var on = q.type === "many" ? (a || []).indexOf(o) > -1 : a === o;
+        return '<label class="chip"><input type="' + (q.type === "many" ? "checkbox" : "radio") + '" name="q_' + esc(q.id) + '" data-q="' + esc(q.id) + '" value="' + esc(o) + '"' + (on ? " checked" : "") + "><span>" + esc(o) + "</span></label>";
+      }).join("") + "</div></fieldset>";
+    }).join("");
+  }
   function renderChildren() {
     var box = $("children"); box.innerHTML = "";
     state.children.forEach(function (c, i) {
@@ -697,18 +751,20 @@
   function line(l) { return '<div class="row"><span>' + esc(l[0]) + "</span><span>" + (l[1] < 0 ? "−" + rub(-l[1]) : rub(l[1])) + "</span></div>"; }
   function renderBar() {
     var pr = calc(state.date, state.time);
-    var label = state.date && state.time ? "Итого" : "Итого от";
+    var label = state.pick ? "Стоимость" : state.date && state.time ? "Итого" : "Итого от";
     $("barLabel").textContent = label; $("sumLabel").textContent = label;
-    $("barTotal").textContent = pr ? rub(pr.total) : "—"; $("sumTotal").textContent = pr ? rub(pr.total) : "—";
-    var lines = pr ? pr.lines.map(line).join("") : "";
+    $("barTotal").textContent = money(pr); $("sumTotal").textContent = money(pr);
+    var lines = pr && !pr.pick ? pr.lines.map(line).join("") : "";
     $("breakdown").innerHTML = lines; $("sumLines").innerHTML = lines;
     var c = find(cfg.characters, state.character) || {}, p = find(cfg.programs, state.program) || {}, z = find(cfg.zones, state.zone) || {};
-    $("sumWho").innerHTML = '<span class="sum-ava">' + (photoOf(c) ? '<img class="pos-' + (c.pos == null ? 50 : +c.pos) + '" src="' + esc(photoOf(c)) + '" alt="">' : c.icon === "logo" ? '<img class="sum-logo" src="' + esc(logoSrc()) + '" alt="">' : icon((WHO_ART[c.icon] || WHO_ART.santa)[0])) + "</span>" +
+    if (state.pick) $("sumWho").innerHTML = '<span class="sum-ava">' + icon("i-giftbig") + "</span><span><b>Подбор программы</b><small>Поможем выбрать, кто приедет</small></span>";
+    else $("sumWho").innerHTML = '<span class="sum-ava">' + (photoOf(c) ? '<img class="pos-' + (c.pos == null ? 50 : +c.pos) + '" src="' + esc(photoOf(c)) + '" alt="">' : c.icon === "logo" ? '<img class="sum-logo" src="' + esc(logoSrc()) + '" alt="">' : icon((WHO_ART[c.icon] || WHO_ART.santa)[0])) + "</span>" +
       "<span><b>" + esc(c.title) + "</b><small>" + esc(p.title) + (p.minutes ? ", " + esc(p.minutes) + " мин" : "") + "</small></span>";
     var when = state.date ? short(state.date) + (state.time ? ", " + state.time : ", время не выбрано") : "Дата не выбрана";
     $("sumFacts").innerHTML = '<li class="' + (state.date && state.time ? "" : "muted") + '"><svg aria-hidden="true"><use href="#i-cal"/></svg>' + esc(when) + "</li>" +
       ((state.seen || 1) >= 3 ? '<li><svg aria-hidden="true"><use href="#i-pin"/></svg>' + esc(z.title || "") + "</li>" : "") +
-      '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>' + state.kids + " " + plural(state.kids, "ребёнок", "ребёнка", "детей") + "</li>";
+      (state.age !== "" ? '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>Возраст: ' + esc(state.age) + "</li>" : "") +
+      '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>' + esc(kidsCount(state.kids)) + (staffExtra() ? ", " + (1 + staffExtra()) + " " + plural(1 + staffExtra(), "аниматор", "аниматора", "аниматоров") : "") + "</li>";
     renderPriceCard();
   }
 
@@ -716,7 +772,9 @@
   var STEPS = 4;
   // Можно ли уйти с шага n дальше; если нет — что сказать и куда показать
   function stepError(n) {
-    if (n === 1 && (!state.character || !state.program)) return { msg: "Выберите, кто приедет, и программу.", el: $("characters") };
+    if (n === 1 && cfg.askAge && state.age === "") return { msg: "Укажите, сколько лет ребёнку.", el: $("ageInput") };
+    if (n === 1 && !state.pick && state.character && !state.program && progsFor(state.character).length) return { msg: "Для " + state.age + " " + plural(+state.age, "года", "лет", "лет") + " у этого состава нет подходящей программы. Выберите другой состав" + (pickOn() ? " или «Не знаю, помогите подобрать»." : "."), el: $("characters") };
+    if (n === 1 && !state.pick && (!state.character || !state.program)) return { msg: "Выберите, кто приедет, и программу.", el: $("characters") };
     if (n === 2 && !state.date) return { msg: "Выберите дату в календаре.", el: $("days") };
     if (n === 2 && !state.time) return { msg: "Выберите время.", el: $("times") };
     return null;
@@ -741,6 +799,7 @@
     var last = n === STEPS, txt = last ? "Заказать" : "Далее";
     ["nextBtn", "sumBtn"].forEach(function (id) { $(id).firstChild.nodeValue = txt; });
     $("backBtn").hidden = n === 1;
+    $("sumNote").hidden = !(last && $("sumNote").textContent);
     showError(null);
     if (push) history.pushState({ step: n }, "");
     var top = $("order").getBoundingClientRect().top + window.scrollY - 16;
@@ -787,13 +846,33 @@
     });
     $("calPrev").addEventListener("click", function () { if (state.month > 0) { state.month--; renderCalendar(); } });
     $("calNext").addEventListener("click", function () { if (state.month < months.length - 1) { state.month++; renderCalendar(); } });
+    $("ageInput").addEventListener("input", function () {
+      var v = this.value.replace(/\D/g, "").slice(0, 2); if (v !== "" && +v > 18) v = "18"; this.value = v;
+      state.age = v; this.setAttribute("aria-invalid", "false"); showError(null);
+      fixProgram(); renderPrograms(); renderCalendar(); renderTimes(); renderBar();
+    });
+    $("pickHelp").addEventListener("change", function () {
+      state.pick = this.checked; showError(null);
+      $("step-1").classList.toggle("picking", state.pick);
+      renderKids(); renderAddons(); renderCalendar(); renderTimes(); renderBar();
+    });
+    $("questions").addEventListener("input", function (e) {
+      var id = e.target.dataset.q; if (!id) return;
+      var q = find(cfg.questions || [], id); if (!q) return;
+      if (q.type === "many") state.answers[id] = [].map.call($("questions").querySelectorAll('input[data-q="' + id + '"]:checked'), function (x) { return x.value; });
+      else state.answers[id] = e.target.value;
+      var box = e.target.closest(".q-item"); if (box) box.setAttribute("aria-invalid", "false");
+    });
+    $("questions").addEventListener("change", function (e) { e.target.dispatchEvent(new Event("input", { bubbles: true })); });
     $("kidsMinus").addEventListener("click", function () {
       if (state.kids <= 1) return;
       state.kids--;
       if (state.children.length > state.kids) { state.children.pop(); renderChildren(); }
-      renderKids(); renderTimes(); renderBar();
+      renderKids(); kidsChanged();
     });
-    $("kidsPlus").addEventListener("click", function () { if (state.kids < cfg.kids.max) { state.kids++; renderKids(); renderTimes(); renderBar(); } });
+    $("kidsPlus").addEventListener("click", function () { if (state.kids < cfg.kids.max) { state.kids++; renderKids(); kidsChanged(); } });
+    // в режимах «минуты за каждого» и «доп. аниматор» от числа детей зависит, какие дни и часы свободны
+    function kidsChanged() { if (kidsMode() === "unit" || kidsMode() === "staff") renderCalendar(); renderTimes(); renderBar(); }
     ["nextBtn", "sumBtn"].forEach(function (id) { $(id).addEventListener("click", next); });
     $("backBtn").addEventListener("click", back);
     $("stepsNav").addEventListener("click", function (e) {
@@ -865,6 +944,7 @@
       kids: state.kids, addons: addonsNow().map(function (a) { return a.id; }).filter(function (k) { return state.addons[k]; }), zone: state.zone,
       name: f.elements.name.value, phone: f.elements.phone.value, address: f.elements.address.value, comment: f.elements.comment.value,
       children: state.children, consent: f.elements.consent.checked, trap: f.elements.bp_trap.value,
+      pick: state.pick, age: state.age === "" ? null : +state.age, answers: state.answers,
       expectedTotal: (calc(state.date, state.time) || {}).total // сервер сверит: если цена успела измениться, спросим ещё раз
     };
     fetch("api/order.php", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
@@ -911,6 +991,13 @@
       input.setAttribute("aria-invalid", bad ? "true" : "false");
       if (bad) return { msg: req[i][0] === "phone" && input.value ? "Проверьте номер телефона." : req[i][1], el: input, step: 4 };
     }
+    var qs = cfg.questions || [];
+    for (var q = 0; q < qs.length; q++) {
+      var a = state.answers[qs[q].id], empty = qs[q].type === "many" ? !(a && a.length) : !String(a || "").trim();
+      var box = document.querySelector('.q-item[data-q="' + qs[q].id + '"]');
+      if (box) box.setAttribute("aria-invalid", qs[q].required && empty ? "true" : "false");
+      if (qs[q].required && empty) return { msg: "Ответьте на вопрос «" + qs[q].title + "».", el: box, step: 4 };
+    }
     if (!f.elements.consent.checked) return { msg: "Отметьте согласие на обработку персональных данных.", el: f.elements.consent, step: 4 };
     return null;
   }
@@ -924,14 +1011,18 @@
     var kids = state.children.filter(function (c) { return c.name.trim(); }).map(function (c) { return c.name.trim() + (c.age ? ", " + c.age : ""); }).join("; ");
     var rows = [["Когда", human(state.date) + ", " + state.time]];
     if (curOcc() && occList().length > 1) rows.unshift(["Повод", curOcc().title]);
+    if (state.age !== "") rows.push(["Возраст", String(state.age)]);
     if (kids) rows.push(["Дети", kids]);
-    rows = rows.concat(pr.lines).concat([["Итого", pr.total]]);
+    (cfg.questions || []).forEach(function (q) { var a = state.answers[q.id]; a = q.type === "many" ? (a || []).join(", ") : String(a || "").trim(); if (a) rows.push([q.title, a]); });
+    if (state.pick) rows = rows.concat([["Подбор программы", "поможем выбрать"], ["Стоимость", "назовём после подбора"]]);
+    else rows = rows.concat(pr.lines).concat([["Итого", pr.total]]);
+    var cn = (cfg.texts || {}).confirmNote || ""; $("doneNote").textContent = cn; $("doneNote").hidden = !cn;
     $("doneSum").hidden = false;
     $("doneSum").innerHTML = rows.map(function (r) { return '<div class="row"><span>' + esc(r[0]) + "</span><span>" + (typeof r[1] === "number" ? (r[1] < 0 ? "−" + rub(-r[1]) : rub(r[1])) : esc(r[1])) + "</span></div>"; }).join("");
     // кнопка предоплаты — только если агентство включило её в настройках
     var pay = cfg.payment || {};
     var online = !cfg.demo && pay.enabled && pay.mode === "yookassa" && server && server.payToken && server.prepay > 0;
-    var payOn = online || (!cfg.demo && pay.enabled && pay.mode !== "yookassa" && /^https:\/\//.test(pay.link || ""));
+    var payOn = online || (!cfg.demo && !state.pick && pay.enabled && pay.mode !== "yookassa" && /^https:\/\//.test(pay.link || ""));
     $("donePay").hidden = !payOn;
     if (online) {
       payToken = server.payToken;

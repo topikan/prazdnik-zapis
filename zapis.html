@@ -51,6 +51,12 @@
             <h2 class="step-title" id="tOccTitle">Какой праздник?</h2>
             <div class="chips occ-chips" id="occasions" role="radiogroup" aria-label="Какой праздник"></div>
           </div>
+          <div class="age-block" id="ageBlock" hidden>
+            <label class="age-field"><span class="age-label" id="ageLabel">Сколько лет ребёнку?</span><input id="ageInput" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="Например, 6" aria-describedby="ageNote"></label>
+            <p class="age-note" id="ageNote">Покажем программы, которые подходят по возрасту</p>
+          </div>
+          <label class="pick-help" id="pickBox" hidden><input type="checkbox" id="pickHelp"><span class="pick-box" aria-hidden="true"></span><span class="pick-text"><b>Не знаю, помогите подобрать</b><small id="pickNote">Выберите дату и время, расскажите о празднике в пожеланиях. Мы предложим программу и назовём цену.</small></span></label>
+          <div class="pick-hide" id="pickHide">
           <h2 class="step-title" tabindex="-1" id="tWhoTitle">Кто приедет?</h2>
           <p class="step-sub" id="tWhoSub">Выберите, кто поздравит вашего ребёнка</p>
           <div class="cards cards-who" id="characters" role="radiogroup" aria-label="Кто приедет"></div>
@@ -58,9 +64,10 @@
           <h2 class="step-title sub" id="tProgTitle">Программа</h2>
           <p class="step-sub" id="tProgSub">Выберите программу праздника</p>
           <div class="cards cards-program" id="programs" role="radiogroup" aria-label="Программа"></div>
+          </div>
 
           <div class="kids">
-            <span class="kids-label">Количество детей</span>
+            <span class="kids-label" id="kidsLabel">Количество детей</span>
             <div class="stepper">
               <button type="button" id="kidsMinus" aria-label="Меньше детей">−</button>
               <output id="kidsValue" aria-live="polite">1</output>
@@ -123,6 +130,7 @@
             <label class="field wide"><span class="f-label">Адрес: улица, дом, подъезд, квартира</span><input name="address" maxlength="200" autocomplete="street-address" placeholder="Ленина, 10, подъезд 2, кв. 45" required></label>
             <label class="field wide"><span class="f-label">Пожелания <span class="optional">необязательно</span></span><input name="comment" maxlength="500" placeholder="Увлечения, чего боится, где спрятаны подарки"></label>
           </div>
+          <div class="questions" id="questions" hidden></div>
           <div class="children">
             <p class="children-title">Для кого праздник <span class="optional">необязательно</span></p>
             <p class="children-hint" id="childHint">Дед Мороз обратится к детям по именам</p>
@@ -134,6 +142,7 @@
             <label class="consent"><input type="checkbox" name="consent" required> <span>Даю <a href="consent" id="consentLink" target="_blank" rel="noopener noreferrer">согласие на обработку персональных данных</a></span></label>
             <a class="policy" href="privacy" id="privacyLink" target="_blank" rel="noopener noreferrer">Политика обработки персональных данных</a>
           </div>
+          <p class="confirm-note" id="confirmNote" hidden></p>
         </section>
 
         <p class="form-error" id="formError" role="alert" hidden></p>
@@ -155,6 +164,7 @@
         <div class="sum-lines" id="sumLines"></div>
         <p class="sum-total"><span id="sumLabel">Итого</span><b id="sumTotal">—</b></p>
         <button type="button" class="btn btn-main sum-btn" id="sumBtn">Далее<svg aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        <p class="confirm-note sum-note" id="sumNote" hidden></p>
         <p class="disclaimer" id="demoNote" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg>Демо-версия: цены примерные, заявка никуда не отправляется.</p>
       </aside>
     </div>
@@ -218,6 +228,7 @@
       <h2 id="doneTitle">Заявка принята</h2>
       <p id="doneText"></p>
       <div class="done-sum" id="doneSum"></div>
+      <p class="confirm-note done-note" id="doneNote" hidden></p>
       <div class="done-pay" id="donePay" hidden>
         <a class="btn btn-main" id="payBtn" href="#" target="_blank" rel="noopener noreferrer">Внести предоплату<svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
         <p id="payNote"></p>

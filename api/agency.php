@@ -60,6 +60,19 @@ if ($a['slug'] === 'demo' && !setting_get('demo_occasions4')) {
     setting_set('demo_occasions4', ['at' => date('c')]);
 }
 if ($m = migrate_own_winter($a['cfg'], (int)$a['id'])) $a['cfg'] = $m;
+// Демо, седьмой шаг: новые возможности формы — возраст у программ дня рождения, «помогите подобрать», вопрос и подпись у кнопки
+if ($a['slug'] === 'demo' && !setting_get('demo_stage1')) {
+    $c = $a['cfg'];
+    foreach ($c['programs'] ?? [] as $i => $p) foreach (['bday' => [3, 10], 'quest' => [6, 0], 'show' => [2, 0]] as $pid => $ag) if (($p['id'] ?? '') === $pid) {
+        if ($ag[0]) $c['programs'][$i]['ageFrom'] = $ag[0]; if ($ag[1]) $c['programs'][$i]['ageTo'] = $ag[1];
+    }
+    $c['pickHelp'] = ['on' => true, 'minutes' => 60];
+    if (empty($c['questions'])) $c['questions'] = [['id' => 'qplace', 'title' => 'Где будет праздник?', 'type' => 'one', 'options' => ['Дома', 'В кафе', 'В детском саду'], 'required' => false]];
+    if (empty($c['texts']['confirmNote'])) { if (!is_array($c['texts'] ?? null)) $c['texts'] = []; $c['texts']['confirmNote'] = 'Перезвоним в течение 15 минут, чтобы подтвердить время. Оплата после праздника.'; }
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_stage1', ['at' => date('c')]);
+}
 // Демо, шестой шаг: повторно — фото с Дедами Морозами только в Новом году (раньше отметка терялась при сохранении)
 if ($a['slug'] === 'demo' && !setting_get('demo_occasions6')) {
     $c = $a['cfg'];

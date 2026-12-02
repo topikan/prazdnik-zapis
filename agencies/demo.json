@@ -94,21 +94,25 @@
       "title": "День рождения",
       "minutes": 60,
       "note": "Игры, конкурсы, поздравление именинника",
-      "icon": "cake"
+      "icon": "cake",
+      "ageFrom": 3,
+      "ageTo": 10
     },
     {
       "id": "quest",
       "title": "Квест с поиском клада",
       "minutes": 90,
       "note": "Загадки, карта, сундук с сюрпризом",
-      "icon": "star"
+      "icon": "star",
+      "ageFrom": 6
     },
     {
       "id": "show",
       "title": "Шоу мыльных пузырей",
       "minutes": 30,
       "note": "Гигантские пузыри, ребёнок внутри пузыря",
-      "icon": "balloon"
+      "icon": "balloon",
+      "ageFrom": 2
     }
   ],
   "prices": {
@@ -312,5 +316,25 @@
       "bannerText": "Аниматоры приедут к вам домой с играми, квестом и шоу мыльных пузырей.",
       "theme": "birthday"
     }
-  ]
+  ],
+  "pickHelp": {
+    "on": true,
+    "minutes": 60
+  },
+  "questions": [
+    {
+      "id": "qplace",
+      "title": "Где будет праздник?",
+      "type": "one",
+      "options": [
+        "Дома",
+        "В кафе",
+        "В детском саду"
+      ],
+      "required": false
+    }
+  ],
+  "texts": {
+    "confirmNote": "Перезвоним в течение 15 минут, чтобы подтвердить время. Оплата после праздника."
+  }
 }

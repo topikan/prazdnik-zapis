@@ -178,6 +178,41 @@ a.logo-link:hover .logo-name { text-decoration: underline; text-underline-offset
 .stepper output { min-width: 46px; text-align: center; font-weight: 800; font-size: 18px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); line-height: 44px; }
 .kids-note { margin: 0; flex-basis: 100%; color: var(--muted); font-size: 13px; }
 
+/* Возраст ребёнка, «помогите подобрать», свои вопросы, подпись под кнопкой */
+.age-block { margin: 0 0 22px; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }
+.age-field { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.age-label { font-weight: 800; font-size: 16px; }
+.age-field input { width: 130px; min-height: 46px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; font-weight: 700; background: #fff; }
+.age-field input:focus { outline: none; border-color: var(--accent-strong); box-shadow: 0 0 0 3px var(--accent-soft); }
+.age-field input[aria-invalid="true"] { border-color: var(--d3); }
+.age-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+.prog-age { display: inline-flex; align-self: start; justify-self: start; padding: 2px 9px; border-radius: 999px; background: var(--beige); color: #6E4E14; font-size: 12px; font-weight: 700; }
+.card.is-age-off { cursor: default; }
+.card.is-age-off .card-body { opacity: .5; filter: grayscale(.6); }
+.card.is-age-off .prog-age { background: var(--d3-bg); color: #8E1F1C; }
+.pick-help { position: relative; display: flex; gap: 12px; align-items: flex-start; margin: 0 0 22px; padding: 14px 16px; border: 1.5px dashed #CFC4B4; border-radius: var(--r); background: #fff; cursor: pointer; }
+.pick-help input { position: absolute; opacity: 0; pointer-events: none; }
+.pick-box { flex: none; width: 22px; height: 22px; margin-top: 1px; border: 2px solid #CFC4B4; border-radius: 7px; background: #fff; }
+.pick-help input:checked ~ .pick-box { background: var(--accent); border-color: var(--accent-strong); box-shadow: inset 0 0 0 3px #fff; }
+.pick-help input:focus-visible ~ .pick-box { outline: 3px solid var(--gold); outline-offset: 2px; }
+.pick-help:has(input:checked) { border-style: solid; border-color: var(--accent-strong); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pick-text { display: grid; gap: 3px; }
+.pick-text b { font-size: 15px; }
+.pick-text small { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.picking .pick-hide { display: none; }
+.picking .kids { margin-top: 0; }
+.questions { display: grid; gap: 16px; margin-top: 22px; }
+.q-item { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.q-title { font-size: 14px; font-weight: 800; color: var(--ink); padding: 0; }
+.q-item .chips { margin-top: 0; gap: 8px; }
+.q-item .chip span { min-height: 40px; padding: 0 14px; }
+.q-item textarea { width: 100%; min-height: 50px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 15px; resize: vertical; }
+.q-item textarea:focus { outline: none; border-color: var(--accent-strong); box-shadow: 0 0 0 3px var(--accent-soft); }
+.q-item[aria-invalid="true"] .q-title { color: #8E1F1C; }
+.confirm-note { margin: 16px 0 0; padding: 12px 14px; border-radius: 12px; background: var(--beige); color: var(--ink-2); font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.sum-note { margin-top: 12px; }
+.done-note { text-align: left; }
+
 /* Дата и время */
 .date-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .cal, .times { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 18px; }

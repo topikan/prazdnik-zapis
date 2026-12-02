@@ -222,14 +222,16 @@ switch ($action) {
         $source = in_str($in, 'source', 'phone'); if (!isset(ORDER_SOURCES[$source])) $source = 'other';
         $status = in_str($in, 'status', 'confirmed'); if (!in_array($status, ['new', 'confirmed', 'done'], true)) $status = 'confirmed';
         $kids = max(1, min(50, (int)($in['kids'] ?? 1)));
-        $span = order_span($cfg, $pr['id']);
+        $span = order_span($cfg, $pr['id'], $kids);
+        $teams = order_teams($cfg, $kids);
+        ensure_orders_teams();
         $start = minutes_of($time);
         // хватает ли выездов на всё время заказа; если нет — спрашиваем, точно ли записать сверх
         $iv = busy_intervals((int)$a['id'], $date, $date)[$date] ?? [];
         $over = '';
         for ($i = 0; $i < $span && $start + $i * 60 < 1440; $i++) {
             $t = hhmm($start + $i * 60);
-            if (busy_peak($iv, $start + $i * 60, $start + $i * 60 + 60) >= cap_at($cfg, $date, $t)) { $over = $t; break; }
+            if (busy_peak($iv, $start + $i * 60, $start + $i * 60 + 60) + $teams > cap_at($cfg, $date, $t)) { $over = $t; break; }
         }
         if ($over !== '' && empty($in['force'])) json_out(['error' => "В $over все выезды уже заняты. Всё равно записать?", 'busy' => true], 409);
         $o = ['character' => $ch['id'], 'program' => $pr['id'], 'date' => $date, 'time' => $time, 'kids' => $kids, 'addons' => [], 'zone' => ''];
@@ -237,9 +239,9 @@ switch ($action) {
         if (is_numeric($in['total'] ?? null) && (string)$in['total'] !== '') $total = max(0, min(10000000, (int)$in['total']));
         elseif (!isset($cfg['prices'][$ch['id']][$pr['id']])) fail('Для «' . $ch['title'] . '» с программой «' . $pr['title'] . '» нет цены — впишите сумму вручную');
         else { $p = calc_price($cfg, $o, 999); $total = (int)$p['total']; $lines = $p['lines']; }
-        $data = ['character' => $ch['id'], 'program' => $pr['id'], 'kids' => $kids, 'addons' => [], 'zone' => '', 'children' => [], 'comment' => $comment];
-        db()->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, data, name, phone, address, total, price_lines, status, created_at, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-            ->execute([$a['id'], $date, $time, $span, json_encode($data, JSON_UNESCAPED_UNICODE), $name, $pd === '' ? '' : '+' . $pd, $address, $total, json_encode($lines, JSON_UNESCAPED_UNICODE), $status, date('Y-m-d H:i:s'), $source]);
+        $data = ['character' => $ch['id'], 'program' => $pr['id'], 'kids' => $kids, 'addons' => [], 'zone' => '', 'children' => [], 'comment' => $comment] + ($teams > 1 ? ['teams' => $teams] : []);
+        db()->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, teams, data, name, phone, address, total, price_lines, status, created_at, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+            ->execute([$a['id'], $date, $time, $span, $teams, json_encode($data, JSON_UNESCAPED_UNICODE), $name, $pd === '' ? '' : '+' . $pd, $address, $total, json_encode($lines, JSON_UNESCAPED_UNICODE), $status, date('Y-m-d H:i:s'), $source]);
         json_out(['ok' => true, 'id' => (int)db()->lastInsertId(), 'total' => $total]);
 
     case 'block_add':

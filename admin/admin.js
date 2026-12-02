@@ -198,16 +198,17 @@
         return;
       }
       $("orders").innerHTML = list.map(function (o) {
-        var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program);
+        var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), ow = ordWhat(d);
         var kids = (d.children || []).map(function (c) { return esc(c.name) + (c.age ? ", " + esc(years(c.age)) : ""); }).join("; ");
         var addons = (d.addons || []).map(function (id) { var a = find(cfg.addons, id); return a ? esc(a.title) : ""; }).filter(Boolean).join(", ");
-        var extra = (addons ? "<dt>Допы</dt><dd>" + addons + "</dd>" : "") + (kids ? "<dt>Дети</dt><dd>" + kids + "</dd>" : "") + (d.comment ? "<dt>Пожелания</dt><dd>" + esc(d.comment) + "</dd>" : "");
+        var extra = (d.age != null ? "<dt>Возраст</dt><dd>" + esc(years(d.age)) + "</dd>" : "") + (addons ? "<dt>Допы</dt><dd>" + addons + "</dd>" : "") + (kids ? "<dt>Дети</dt><dd>" + kids + "</dd>" : "") +
+          (d.answers || []).map(function (qa) { return "<dt>" + esc(qa.q) + "</dt><dd>" + esc(qa.a) + "</dd>"; }).join("") + (d.comment ? "<dt>Пожелания</dt><dd>" + esc(d.comment) + "</dd>" : "");
         return '<article class="card order' + (o.status === "cancelled" ? " is-cancelled" : "") + '">' +
           '<div class="o-when"><b>' + human(o.visit_date) + "</b><span>" + esc(o.visit_time) + "</span><small>" + DAYS[new Date(o.visit_date + "T12:00").getDay()] + " · № " + o.id + "</small></div>" +
-          '<div class="o-what">' + (d.occasion && find(cfg.occasions, d.occasion) ? '<span class="o-occ">' + esc(find(cfg.occasions, d.occasion).title) + "</span>" : "") + "<b>" + esc(ch ? ch.title : d.character) + "</b><p>" + esc(pr ? pr.title + ", " + pr.minutes + " мин" : d.program) + " · " + esc(d.kids) + " " + plural(+d.kids || 0, "ребёнок", "ребёнка", "детей") + "</p>" + (extra ? "<dl>" + extra + "</dl>" : "") + "</div>" +
+          '<div class="o-what">' + (d.occasion && find(cfg.occasions, d.occasion) ? '<span class="o-occ">' + esc(find(cfg.occasions, d.occasion).title) + "</span>" : "") + "<b>" + esc(ow[0]) + "</b><p>" + esc(ow[1]) + "</p>" + (extra ? "<dl>" + extra + "</dl>" : "") + "</div>" +
           '<div class="o-who"><b>' + esc(o.name) + "</b>" + (o.phone ? '<a href="tel:+' + esc(String(o.phone).replace(/\D/g, "")) + '">' + esc(fmtPhone(o.phone)) + "</a>" : "") + "<p>" + esc(o.address) + "</p>" +
           '<span class="src src-' + esc(o.source || "site") + '">' + esc(SOURCE[o.source] || SOURCE.site) + "</span></div>" +
-          '<div class="o-side"><div class="sum">' + rub(o.total) + '</div><label class="st-label">Статус заявки' + statusSelect(o) + "</label>" +
+          '<div class="o-side"><div class="sum">' + (d.pick ? "Цена не названа" : rub(o.total)) + '</div><label class="st-label">Статус заявки' + statusSelect(o) + "</label>" +
           (+o.prepaid > 0 ? '<span class="o-online">Оплачено онлайн: ' + rubs(+o.prepaid) + "</span>" : "") +
           '<label class="o-paid"><input type="checkbox" data-paid="' + o.id + '"' + (+o.paid ? " checked" : "") + "> Предоплата получена</label>" +
           '<button type="button" class="o-del" data-del-order="' + o.id + '">Удалить</button></div></article>';
@@ -224,17 +225,25 @@
     ordView = b.dataset.view; try { localStorage.setItem("ordView", ordView); } catch (err) {}
     syncViewSw(); loadOrders();
   });
+  // Что заказали: [заголовок, подпись]. Подбор — без персонажа и программы; счётчик — словом агентства
+  function ordWhat(d) {
+    var ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), L = String((cfg.kids || {}).label || "").trim();
+    var cnt = L ? L.charAt(0).toUpperCase() + L.slice(1) + ": " + d.kids : d.kids + " " + plural(+d.kids || 0, "ребёнок", "ребёнка", "детей");
+    if (+d.teams > 1) cnt += ", " + d.teams + " " + plural(+d.teams, "аниматор", "аниматора", "аниматоров");
+    if (d.pick) return ["Подбор программы", "Клиент просит помочь выбрать · " + cnt];
+    return [ch ? ch.title : d.character, (pr ? pr.title + ", " + pr.minutes + " мин" : d.program) + " · " + cnt];
+  }
   function ordersTable(list) {
     var rows = list.map(function (o) {
-      var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), oc = d.occasion && find(cfg.occasions, d.occasion);
+      var d = o.data || {}, ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), oc = d.occasion && find(cfg.occasions, d.occasion), ow = ordWhat(d);
       var addons = (d.addons || []).map(function (id) { var a = find(cfg.addons, id); return a ? a.title : ""; }).filter(Boolean).join(", ");
       var kids = (d.children || []).map(function (c) { return c.name + (c.age ? ", " + years(c.age) : ""); }).join("; ");
-      var more = [addons && "Допы: " + addons, kids && "Дети: " + kids, d.comment && "Пожелания: " + d.comment].filter(Boolean).join(" · ");
+      var more = [d.age != null && "Возраст: " + years(d.age), addons && "Допы: " + addons, kids && "Дети: " + kids].concat((d.answers || []).map(function (qa) { return qa.q + ": " + qa.a; })).concat([d.comment && "Пожелания: " + d.comment]).filter(Boolean).join(" · ");
       return '<tr' + (o.status === "cancelled" ? ' class="is-cancelled"' : "") + ">" +
         '<td class="t-when"><b>' + human(o.visit_date) + "</b> " + esc(o.visit_time) + "<small>" + DAYS[new Date(o.visit_date + "T12:00").getDay()] + "</small><small>№ " + o.id + "</small></td>" +
-        '<td class="t-what">' + (oc ? '<span class="o-occ">' + esc(oc.title) + "</span>" : "") + "<b>" + esc(ch ? ch.title : d.character) + "</b><small>" + esc(pr ? pr.title + ", " + pr.minutes + " мин" : d.program) + " · " + esc(d.kids) + " " + plural(+d.kids || 0, "ребёнок", "ребёнка", "детей") + "</small></td>" +
+        '<td class="t-what">' + (oc ? '<span class="o-occ">' + esc(oc.title) + "</span>" : "") + "<b>" + esc(ow[0]) + "</b><small>" + esc(ow[1]) + "</small></td>" +
         '<td class="t-who"><b>' + esc(o.name) + "</b>" + (o.phone ? '<a href="tel:+' + esc(String(o.phone).replace(/\D/g, "")) + '">' + esc(fmtPhone(o.phone)) + "</a>" : "") + "<small>" + esc(SOURCE[o.source] || SOURCE.site) + "</small></td>" +
-        '<td class="t-sum">' + rub(o.total) + (+o.prepaid > 0 ? '<small class="t-online">онлайн ' + rubs(+o.prepaid) + "</small>" : "") + "</td>" +
+        '<td class="t-sum">' + (d.pick ? "по запросу" : rub(o.total)) + (+o.prepaid > 0 ? '<small class="t-online">онлайн ' + rubs(+o.prepaid) + "</small>" : "") + "</td>" +
         '<td class="t-st">' + statusSelect(o) + "</td>" +
         '<td class="t-paid"><input type="checkbox" data-paid="' + o.id + '"' + (+o.paid ? " checked" : "") + ' aria-label="Предоплата по заявке № ' + o.id + ' получена"></td>' +
         '<td class="t-addr">' + esc(o.address) + "</td>" +
@@ -599,7 +608,8 @@
        { k: "pos", label: "Какую часть фото показывать", type: "select", noChip: 1, options: [["0", "Верх (лицо сверху)"], ["25", "Выше середины"], ["", "Середину"], ["75", "Ниже середины"], ["100", "Низ"]] }, { k: "badge", label: "Бейдж" }, occField("он приезжает")],
       function () { return { id: uid("c"), title: "", note: "", icon: "santa", badge: "", _occ: newOcc() }; }, null, { icon: "e-star", add: "Добавить персонажа", toggle: 1, thumb: "photo", visible: inFilter });
     ed.programs = rowsEditor("Программы", "Длительность в минутах влияет на то, сколько часов займёт визит вместе с дорогой.", withOcc(cfg.programs, "progs"),
-      [{ k: "title", label: "Название" }, { k: "note", label: "Что входит" }, { k: "minutes", label: "Длительность, минут", short: "Длительность", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: [["gift", "Подарок"], ["tree", "Ёлка"], ["ball", "Диско-шар"], ["cake", "Торт"], ["balloon", "Шарик"], ["star", "Звезда"], ["music", "Музыка"], ["own", "Своя картинка (загрузите ниже)"], ["none", "Без картинки"]] }, { k: "img", label: "Своя картинка", type: "photo", kind: "prog" }, occField("её показывать")],
+      [{ k: "title", label: "Название" }, { k: "note", label: "Что входит" }, { k: "minutes", label: "Длительность, минут", short: "Длительность", type: "number", num: 1 }, { k: "icon", label: "Картинка", type: "select", noChip: 1, options: [["gift", "Подарок"], ["tree", "Ёлка"], ["ball", "Диско-шар"], ["cake", "Торт"], ["balloon", "Шарик"], ["star", "Звезда"], ["music", "Музыка"], ["own", "Своя картинка (загрузите ниже)"], ["none", "Без картинки"]] }, { k: "ageFrom", label: "Возраст детей: от, лет (0 — без ограничений)", short: "Возраст от", type: "number", num: 1 }, { k: "ageTo", label: "до, лет (0 — без ограничений)", short: "до", type: "number", num: 1 },
+       { k: "img", label: "Своя картинка", type: "photo", kind: "prog" }, occField("её показывать")],
       function () { return { id: uid("p"), title: "", minutes: 30, note: "", icon: "tree", _occ: newOcc() }; }, null, { icon: "e-prog", add: "Добавить программу", toggle: 1, thumb: "icon", grid: 1, visible: inFilter });
     var occLinks = document.createElement("p"); occLinks.className = "muted occ-links";
     function drawOccLinks() {
@@ -651,8 +661,32 @@
     drawMatrix();
     ed.matrix = { get: function () { var out = {}; ed.characters.get().forEach(function (c) { out[c.id] = {}; ed.programs.get().forEach(function (p) { var v = (prices[c.id] || {})[p.id]; if (v != null) out[c.id][p.id] = v; }); }); return out; } };
 
-    ed.kids = rowsEditor("Дети", "Сколько детей входит в цену, максимум на один заказ и доплата за каждого сверх нормы.", [cfg.kids],
-      [{ k: "included", label: "Входит в цену", type: "number", num: 1 }, { k: "max", label: "Максимум", type: "number", num: 1 }, { k: "extraPrice", label: "Доплата за ребёнка, ₽", type: "number", num: 1 }], function () { return { included: 5, max: 15, extraPrice: 300 }; }, 0, { icon: "e-kids" });
+    ed.kids = null;
+    var kidsMode = function () { var r = ed.kids ? ed.kids.get()[0] : cfg.kids; return (r && r.mode) || "extra"; };
+    ed.kids = rowsEditor("Дети", "Как на заказ влияет количество детей. Подпись счётчика можно поменять, например на «гостей» или «квартир».", [Object.assign({ mode: "extra", label: "" }, cfg.kids)],
+      [{ k: "label", label: "Подпись счётчика: «Количество …»", ph: "детей" },
+       { k: "mode", label: "Как количество влияет на заказ", type: "select", options: [["none", "Никак, для сведения"], ["extra", "Доплата сверх нормы"], ["unit", "Доплата и время сверх нормы"], ["staff", "Ещё аниматор на каждые N"]] },
+       { k: "included", label: "Входит в цену", type: "number", num: 1, hidden: function () { return kidsMode() === "none" || kidsMode() === "staff"; } }, { k: "max", label: "Максимум на заказ", type: "number", num: 1 },
+       { k: "extraPrice", label: "Доплата за каждого сверх нормы, ₽", type: "number", num: 1, hidden: function () { return kidsMode() !== "extra" && kidsMode() !== "unit"; } },
+       { k: "extraMinutes", label: "Минут за каждого сверх нормы", type: "number", num: 1, hidden: function () { return kidsMode() !== "unit"; } },
+       { k: "staffPer", label: "Один аниматор на сколько детей (больше — займёт несколько выездов в расписании)", type: "number", num: 1, hidden: function () { return kidsMode() !== "staff"; } },
+       { k: "staffPrice", label: "Цена дополнительного аниматора, ₽", type: "number", num: 1, hidden: function () { return kidsMode() !== "staff"; } }],
+      function () { return { included: 5, max: 15, extraPrice: 300, mode: "extra" }; }, 0, { icon: "e-kids" });
+    // поля зависят от режима: перерисовываем только при смене режима, иначе ввод в поле сбивался бы
+    var lastMode = kidsMode();
+    ed.kids.addEventListener("changed", function () { var m = kidsMode(); if (m === lastMode) return; lastMode = m; var r = ed.kids.get()[0]; if (m === "staff" && !r.staffPer) { r.staffPer = 10; r.staffPrice = r.staffPrice || 2000; } ed.kids.redraw(); });
+    // Форма заказа: возраст ребёнка, «помогите подобрать», свои вопросы
+    ed.form = rowsEditor("Форма заказа", "Что ещё спросить у клиента. Всё выключено по умолчанию.", [{ askAge: !!cfg.askAge, pickOn: !!(cfg.pickHelp || {}).on, pickMinutes: (cfg.pickHelp || {}).minutes || 60 }],
+      [{ k: "askAge", label: "Спрашивать возраст ребёнка в начале и показывать только подходящие программы (возраст задаётся у программы)", type: "check" },
+       { k: "pickOn", label: "Кнопка «Не знаю, помогите подобрать»: заявка без персонажа и программы, цену назовёте сами", type: "check" },
+       { k: "pickMinutes", label: "Сколько минут занимает такая заявка в расписании", type: "number", num: 1 }],
+      function () { return {}; }, 0, { icon: "e-prog" });
+    ed.questions = rowsEditor("Свои вопросы клиенту", "Появятся на последнем шаге. Ответы придут в заявке, в Telegram и в выгрузке. Варианты ответа — каждый с новой строки.", (cfg.questions || []).map(function (q) { q = clone(q); q.options = (q.options || []).join("\n"); return q; }),
+      [{ k: "title", label: "Вопрос", ph: "Например, «Где будет праздник?»" },
+       { k: "type", label: "Как отвечать", type: "select", options: [["one", "Один вариант из списка"], ["many", "Несколько вариантов из списка"], ["text", "Своим текстом"]] },
+       { k: "options", label: "Варианты ответа, каждый с новой строки", long: 1, noSub: 1, ph: "Дома\nВ кафе\nНа улице" },
+       { k: "required", label: "Обязательный вопрос", short: "Обязательный", on: "да", type: "check" }],
+      function () { return { id: uid("q"), title: "", type: "one", options: "", required: false }; }, 10, { icon: "e-star", add: "Добавить вопрос" });
     ed.dateRules = rowsEditor("Наценки по датам", "Коэффициент: 1 — обычная цена, 1,5 — на 50% дороже. Подпись видит клиент.", cfg.dateRules,
       [{ k: "label", label: "Подпись для клиента", ph: "Например, «Предновогодние дни»" }, { k: "from", label: "С", type: "date" }, { k: "to", label: "По", type: "date" }, { k: "mult", label: "Коэффициент", type: "mult", num: 1 }],
       function () { return { from: cfg.season.start, to: cfg.season.start, mult: 1, label: "" }; }, null, { icon: "e-up", add: "Добавить наценку" });
@@ -673,7 +707,7 @@
       [{ k: "title", label: "Название" }, { k: "price", label: "Доплата, ₽", short: "Доплата", type: "number", num: 1 }], function () { return { id: uid("z"), title: "", price: 0 }; }, null, { icon: "e-car", add: "Добавить район" });
 
     drawBar(); ed.occasions.redraw(); ed.occasions.appendChild(occLinks);
-    [ed.occasions, bar, ed.characters, ed.programs, matrix, ed.kids, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
+    [ed.occasions, bar, ed.characters, ed.programs, matrix, ed.kids, ed.form, ed.questions, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
   }
   $("savePrices").addEventListener("click", function () {
     var c = clone(cfg);
@@ -687,7 +721,10 @@
       return o;
     });
     c.characters = strip(chs); c.programs = strip(prs); c.prices = ed.matrix.get();
-    c.kids = ed.kids.get()[0] || c.kids; c.dateRules = ed.dateRules.get(); c.timeRules = ed.timeRules.get();
+    c.kids = ed.kids.get()[0] || c.kids;
+    var fm = ed.form.get()[0] || {}; c.askAge = !!fm.askAge; c.pickHelp = { on: !!fm.pickOn, minutes: +fm.pickMinutes || 60 };
+    c.questions = ed.questions.get().map(function (q) { q = clone(q); q.options = String(q.options || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean); return q; });
+    c.dateRules = ed.dateRules.get(); c.timeRules = ed.timeRules.get();
     c.demandPricing = ed.demand.get(); c.addons = strip(ads); c.zones = ed.zones.get();
     var p = ed.promo.get()[0]; if (p && p.percent) c.promo = p; else delete c.promo;
     save(c);
@@ -760,7 +797,7 @@
     ["Шаг 1. Кто и программа", "Выбор повода (если их несколько), персонажа, потом программы", [["occTitle", "Заголовок над поводами", "Какой праздник?"], ["whoTitle", "Заголовок над персонажами", "Кто приедет?"], ["whoSub", "Подпись", "Выберите, кто поздравит вашего ребёнка"], ["progTitle", "Заголовок над программами", "Программа"], ["progSub", "Подпись", "Выберите программу праздника"]]],
     ["Шаг 2. Дата и время", "Календарь и кнопки времени", [["dateTitle", "Заголовок", "Дата и время"], ["dateSub", "Подпись", "Цвет дня показывает, сколько времени уже разобрано"]]],
     ["Шаг 3. Дополнительно", "Допуслуги и район выезда", [["extraTitle", "Заголовок над допуслугами", "Дополнительно"], ["extraSub", "Подпись", "Сделайте праздник ещё ярче. Можно ничего не выбирать"], ["zoneTitle", "Заголовок над районами", "Куда ехать"]]],
-    ["Шаг 4. Контакты", "Форма с именем, телефоном и адресом", [["contTitle", "Заголовок", "Контакты"], ["contSub", "Подпись", "Агентство перезвонит, чтобы подтвердить визит"]]]
+    ["Шаг 4. Контакты", "Форма с именем, телефоном и адресом", [["contTitle", "Заголовок", "Контакты"], ["contSub", "Подпись", "Агентство перезвонит, чтобы подтвердить визит"], ["confirmNote", "Подпись у кнопки «Заказать» и в окне после заявки", "Например: «Предоплата 30%, остальное аниматору на месте»"]]]
   ];
   function textsCard() {
     var T = cfg.texts && !Array.isArray(cfg.texts) ? cfg.texts : {};
@@ -769,7 +806,7 @@
         return '<div class="tx-group"><div class="tx-head"><b>' + esc(g[0]) + "</b><span>" + esc(g[1]) + '</span></div><div class="tx-fields">' +
           g[2].map(function (f) {
             var ph = f[0] === "contSub" && isSolo() ? "Я перезвоню, чтобы подтвердить визит" : f[2];
-            return "<label>" + esc(f[1]) + '<input data-path="texts.' + f[0] + '" type="text" maxlength="' + (f[0] === "heroLead" ? 200 : /Sub/.test(f[0]) ? 120 : 60) + '" placeholder="' + esc(ph) + '" value="' + esc(T[f[0]] || "") + '"></label>';
+            return "<label>" + esc(f[1]) + '<input data-path="texts.' + f[0] + '" type="text" maxlength="' + (f[0] === "heroLead" ? 200 : f[0] === "confirmNote" ? 160 : /Sub/.test(f[0]) ? 120 : 60) + '" placeholder="' + esc(ph) + '" value="' + esc(T[f[0]] || "") + '"></label>';
           }).join("") + "</div></div>";
       }).join("") + "</div>";
   }

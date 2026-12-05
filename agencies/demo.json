@@ -192,9 +192,33 @@
     "included": 5,
     "max": 30,
     "extraPrice": 300,
-    "mode": "staff",
-    "staffPer": 10,
-    "staffPrice": 2500
+    "mode": "none",
+    "rules": [
+      {
+        "title": "Аниматор",
+        "from": 11,
+        "per": 10,
+        "qty": 1,
+        "price": 2500,
+        "team": true
+      },
+      {
+        "title": "Ведущий",
+        "from": 20,
+        "per": 0,
+        "qty": 1,
+        "price": 3000,
+        "team": true
+      },
+      {
+        "title": "Диджей",
+        "from": 25,
+        "per": 0,
+        "qty": 1,
+        "price": 4000,
+        "team": false
+      }
+    ]
   },
   "addons": [
     {

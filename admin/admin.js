@@ -229,7 +229,8 @@
   function ordWhat(d) {
     var ch = find(cfg.characters, d.character), pr = find(cfg.programs, d.program), L = String((cfg.kids || {}).label || "").trim();
     var cnt = L ? L.charAt(0).toUpperCase() + L.slice(1) + ": " + d.kids : d.kids + " " + plural(+d.kids || 0, "ребёнок", "ребёнка", "детей");
-    if (+d.teams > 1) cnt += ", " + d.teams + " " + plural(+d.teams, "аниматор", "аниматора", "аниматоров");
+    if (d.extras && d.extras.length) cnt += ", ещё " + d.extras.map(function (e) { return String(e.t).toLowerCase() + (e.n > 1 ? " × " + e.n : ""); }).join(", ");
+    else if (+d.teams > 1) cnt += ", " + d.teams + " " + plural(+d.teams, "выезд", "выезда", "выездов");
     if (d.pick) return ["Подбор программы", "Клиент просит помочь выбрать · " + cnt];
     return [ch ? ch.title : d.character, (pr ? pr.title + ", " + pr.minutes + " мин" : d.program) + " · " + cnt];
   }
@@ -663,18 +664,30 @@
 
     ed.kids = null;
     var kidsMode = function () { var r = ed.kids ? ed.kids.get()[0] : cfg.kids; return (r && r.mode) || "extra"; };
-    ed.kids = rowsEditor("Дети", "Как на заказ влияет количество детей. Подпись счётчика можно поменять, например на «гостей» или «квартир».", [Object.assign({ mode: "extra", label: "" }, cfg.kids)],
+    // старый режим «ещё аниматор на каждые N» — теперь одно из правил ниже
+    var kids0 = Object.assign({ mode: "extra", label: "" }, cfg.kids), rules0 = (cfg.kids.rules || []).slice();
+    if (kids0.mode === "staff") { if (!rules0.length) rules0 = [{ title: "Аниматор", from: (+kids0.staffPer || 10) + 1, per: +kids0.staffPer || 10, qty: 1, price: +kids0.staffPrice || 0, team: true }]; kids0.mode = "none"; }
+    delete kids0.rules; delete kids0.staffPer; delete kids0.staffPrice;
+    ed.kids = rowsEditor("Дети", "Доплата за количество детей. Подпись счётчика можно поменять, например на «гостей» или «квартир».", [kids0],
       [{ k: "label", label: "Подпись счётчика: «Количество …»", ph: "детей" },
-       { k: "mode", label: "Как количество влияет на заказ", type: "select", options: [["none", "Никак, для сведения"], ["extra", "Доплата сверх нормы"], ["unit", "Доплата и время сверх нормы"], ["staff", "Ещё аниматор на каждые N"]] },
-       { k: "included", label: "Входит в цену", type: "number", num: 1, hidden: function () { return kidsMode() === "none" || kidsMode() === "staff"; } }, { k: "max", label: "Максимум на заказ", type: "number", num: 1 },
+       { k: "mode", label: "Как количество влияет на заказ", type: "select", options: [["none", "Без доплаты"], ["extra", "Доплата сверх нормы"], ["unit", "Доплата и время сверх нормы"]] },
+       { k: "included", label: "Входит в цену", type: "number", num: 1, hidden: function () { return kidsMode() === "none"; } }, { k: "max", label: "Максимум на заказ", type: "number", num: 1 },
        { k: "extraPrice", label: "Доплата за каждого сверх нормы, ₽", type: "number", num: 1, hidden: function () { return kidsMode() !== "extra" && kidsMode() !== "unit"; } },
        { k: "extraMinutes", label: "Минут за каждого сверх нормы", type: "number", num: 1, hidden: function () { return kidsMode() !== "unit"; } },
-       { k: "staffPer", label: "Один аниматор на сколько детей (больше — займёт несколько выездов в расписании)", type: "number", num: 1, hidden: function () { return kidsMode() !== "staff"; } },
-       { k: "staffPrice", label: "Цена дополнительного аниматора, ₽", type: "number", num: 1, hidden: function () { return kidsMode() !== "staff"; } }],
+       ],
       function () { return { included: 5, max: 15, extraPrice: 300, mode: "extra" }; }, 0, { icon: "e-kids" });
     // поля зависят от режима: перерисовываем только при смене режима, иначе ввод в поле сбивался бы
     var lastMode = kidsMode();
-    ed.kids.addEventListener("changed", function () { var m = kidsMode(); if (m === lastMode) return; lastMode = m; var r = ed.kids.get()[0]; if (m === "staff" && !r.staffPer) { r.staffPer = 10; r.staffPrice = r.staffPrice || 2000; } ed.kids.redraw(); });
+    ed.kids.addEventListener("changed", function () { var m = kidsMode(); if (m === lastMode) return; lastMode = m; var r = ed.kids.get()[0]; ed.kids.redraw(); });
+    // Что добавляется от количества детей: ещё аниматор, ведущий, диджей — сколько угодно правил
+    ed.kidsRules = rowsEditor("Что добавляется от количества детей", "Например: от 11 детей ещё аниматор и ещё по одному на каждые 10; от 20 ведущий; от 25 диджей. Цена прибавится к заказу сама.", rules0,
+      [{ k: "title", label: "Кто или что добавляется", ph: "Аниматор, ведущий, диджей…" },
+       { k: "from", label: "С какого количества детей", short: "От", type: "number", num: 1 },
+       { k: "per", label: "И ещё одно на каждые … детей (0 — только один раз)", short: "Каждые", type: "number", num: 1 },
+       { k: "qty", label: "Сколько добавлять за раз", short: "По", type: "number", num: 1 },
+       { k: "price", label: "Цена за каждого, ₽", short: "Цена", type: "number", num: 1 },
+       { k: "team", label: "Отдельный выезд в расписании (аниматор, ведущий). Для диджея при той же бригаде не отмечайте", short: "Выезд", on: "да", type: "check" }],
+      function () { return { title: "", from: 11, per: 10, qty: 1, price: 0, team: true }; }, 10, { icon: "e-kids", add: "Добавить правило" });
     // Форма заказа: возраст ребёнка, «помогите подобрать», свои вопросы
     ed.form = rowsEditor("Форма заказа", "Что ещё спросить у клиента. Всё выключено по умолчанию.", [{ askAge: !!cfg.askAge, pickOn: !!(cfg.pickHelp || {}).on, pickMinutes: (cfg.pickHelp || {}).minutes || 60 }],
       [{ k: "askAge", label: "Спрашивать возраст ребёнка в начале и показывать только подходящие программы. Спрашивается в поводах, где у программ задан возраст", type: "check" },
@@ -707,7 +720,7 @@
       [{ k: "title", label: "Название" }, { k: "price", label: "Доплата, ₽", short: "Доплата", type: "number", num: 1 }], function () { return { id: uid("z"), title: "", price: 0 }; }, null, { icon: "e-car", add: "Добавить район" });
 
     drawBar(); ed.occasions.redraw(); ed.occasions.appendChild(occLinks);
-    [ed.occasions, bar, ed.characters, ed.programs, matrix, ed.kids, ed.form, ed.questions, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
+    [ed.occasions, bar, ed.characters, ed.programs, matrix, ed.kids, ed.kidsRules, ed.form, ed.questions, ed.dateRules, ed.timeRules, ed.demand, ed.promo, ed.addons, ed.zones].forEach(function (x) { root.appendChild(x); });
   }
   $("savePrices").addEventListener("click", function () {
     var c = clone(cfg);
@@ -721,7 +734,7 @@
       return o;
     });
     c.characters = strip(chs); c.programs = strip(prs); c.prices = ed.matrix.get();
-    c.kids = ed.kids.get()[0] || c.kids;
+    c.kids = Object.assign({}, ed.kids.get()[0] || c.kids, { rules: ed.kidsRules.get() }); delete c.kids.staffPer; delete c.kids.staffPrice;
     var fm = ed.form.get()[0] || {}; c.askAge = !!fm.askAge; c.pickHelp = { on: !!fm.pickOn, minutes: +fm.pickMinutes || 60 };
     c.questions = ed.questions.get().map(function (q) { q = clone(q); q.options = String(q.options || "").split("\n").map(function (x) { return x.trim(); }).filter(Boolean); return q; });
     c.dateRules = ed.dateRules.get(); c.timeRules = ed.timeRules.get();

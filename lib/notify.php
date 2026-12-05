@@ -244,7 +244,7 @@ function notify_order(array $a, int $id, array $o, int $total): void {
     $prog = ''; foreach ($cfg['programs'] as $p) if ($p['id'] === $o['program']) $prog = $p['title'] . ', ' . $p['minutes'] . ' мин';
     $kl = kids_label_cap($cfg) ?: 'Детей';
     $what = !empty($o['pick']) ? "🧩 Подбор: клиент просит помочь выбрать программу\n" : "🎭 Кто: $who\n🎉 Программа: $prog\n";
-    $more = (isset($o['age']) && $o['age'] !== null ? "🎂 Возраст: {$o['age']}\n" : '') . "👧 $kl: {$o['kids']}\n" . (($o['teams'] ?? 1) > 1 ? '🙋 Аниматоров: ' . $o['teams'] . "\n" : '');
+    $more = (isset($o['age']) && $o['age'] !== null ? "🎂 Возраст: {$o['age']}\n" : '') . "👧 $kl: {$o['kids']}\n" . (!empty($o['extras']) ? '➕ Ещё: ' . implode(', ', array_map(function ($e) { return mb_strtolower($e[0]) . ($e[1] > 1 ? ' × ' . $e[1] : ''); }, $o['extras'])) . "\n" : '') . (($o['teams'] ?? 1) > 1 ? '🚐 Выездов в расписании: ' . $o['teams'] . "\n" : '');
     foreach ($o['answers'] ?? [] as $qa) $more .= '❓ ' . $qa['q'] . ': ' . $qa['a'] . "\n";
     $sum = !empty($o['pick']) ? "💰 Сумма: уточнить у клиента\n\n" : '💰 Сумма: ' . number_format($total, 0, '', ' ') . " ₽\n\n";
     $text = "🔔 Новая заявка №$id — «" . ($cfg['name'] ?? $a['slug']) . "»\n\n📅 Дата: $d {$months[$m - 1]}\n🕚 Время: {$o['time']}\n" . (!empty($o['occasion']) ? "🎈 Повод: {$o['occasion']}\n" : '') . $what . $more . $sum

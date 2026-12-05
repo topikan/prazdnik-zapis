@@ -239,7 +239,7 @@ switch ($action) {
         if (is_numeric($in['total'] ?? null) && (string)$in['total'] !== '') $total = max(0, min(10000000, (int)$in['total']));
         elseif (!isset($cfg['prices'][$ch['id']][$pr['id']])) fail('Для «' . $ch['title'] . '» с программой «' . $pr['title'] . '» нет цены — впишите сумму вручную');
         else { $p = calc_price($cfg, $o, 999); $total = (int)$p['total']; $lines = $p['lines']; }
-        $data = ['character' => $ch['id'], 'program' => $pr['id'], 'kids' => $kids, 'addons' => [], 'zone' => '', 'children' => [], 'comment' => $comment] + ($teams > 1 ? ['teams' => $teams] : []);
+        $data = ['character' => $ch['id'], 'program' => $pr['id'], 'kids' => $kids, 'addons' => [], 'zone' => '', 'children' => [], 'comment' => $comment] + ($teams > 1 ? ['teams' => $teams] : []) + (($ex = kids_extras($cfg, $kids)) ? ['extras' => array_map(function ($e) { return ['t' => $e[0], 'n' => $e[1]]; }, $ex)] : []);
         db()->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, teams, data, name, phone, address, total, price_lines, status, created_at, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
             ->execute([$a['id'], $date, $time, $span, $teams, json_encode($data, JSON_UNESCAPED_UNICODE), $name, $pd === '' ? '' : '+' . $pd, $address, $total, json_encode($lines, JSON_UNESCAPED_UNICODE), $status, date('Y-m-d H:i:s'), $source]);
         json_out(['ok' => true, 'id' => (int)db()->lastInsertId(), 'total' => $total]);

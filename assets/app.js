@@ -84,10 +84,18 @@
   function askAgeNow() { return !!cfg.askAge && progsAll().some(function (p) { return +p.ageFrom || +p.ageTo; }); }
   function progsAll() { var oc = curOcc(); return cfg.programs.filter(function (p) { return !oc || oc.progs.indexOf(p.id) > -1; }); }
   function pickOn() { return !!(cfg.pickHelp && cfg.pickHelp.on); }
-  // Как количество детей влияет на заказ: none | extra | unit | staff
-  function kidsMode() { var m = cfg.kids.mode; return ["none", "extra", "unit", "staff"].indexOf(m) > -1 ? m : "extra"; }
+  // Доплата за детей: none | extra | unit (старый staff — правило, см. kidsRules)
+  function kidsMode() { var m = cfg.kids.mode; return ["none", "extra", "unit"].indexOf(m) > -1 ? m : m === "staff" ? "none" : "extra"; }
+  // Что добавляется от количества детей: [{title, from, per, qty, price, team}]
+  function kidsRules() {
+    var k = cfg.kids;
+    if (k.mode === "staff" && !(k.rules && k.rules.length)) { var per = Math.max(1, +k.staffPer || 10); return [{ title: "Аниматор", from: per + 1, per: per, qty: 1, price: +k.staffPrice || 0, team: true }]; }
+    return k.rules || [];
+  }
+  function ruleCount(r, n) { var from = Math.max(1, +r.from || 1); if (n < from) return 0; return ((+r.per > 0 ? 1 + Math.floor((n - from) / r.per) : 1)) * Math.max(1, +r.qty || 1); }
+  function kidsExtras() { return state.pick ? [] : kidsRules().map(function (r) { return { t: r.title, n: ruleCount(r, state.kids), price: +r.price || 0, team: !!r.team }; }).filter(function (e) { return e.n; }); }
   function kidsOver() { return Math.max(0, state.kids - (+cfg.kids.included || 0)); }
-  function staffExtra() { return kidsMode() === "staff" ? Math.max(0, Math.ceil(Math.max(1, state.kids) / Math.max(1, +cfg.kids.staffPer || 10)) - 1) : 0; }
+  function staffExtra() { return kidsExtras().reduce(function (a, e) { return a + (e.team ? e.n : 0); }, 0); }
   function teamsNeeded() { return state.pick ? 1 : 1 + staffExtra(); }
   function kidsLabel() { var l = String(cfg.kids.label || "").trim(); return l ? l.charAt(0).toUpperCase() + l.slice(1) : ""; }
   function kidsCount(n) { var L = kidsLabel(); return L ? L + ": " + n : n + " " + plural(n, "ребёнок", "ребёнка", "детей"); }
@@ -168,8 +176,7 @@
     var mode = kidsMode(), extra = kidsOver();
     if ((mode === "extra" || mode === "unit") && extra && +cfg.kids.extraPrice > 0)
       lines.push([(kidsLabel() ? kidsLabel() + " сверх " + cfg.kids.included + ": " + extra : "Ещё " + extra + " " + plural(extra, "ребёнок", "ребёнка", "детей") + " сверх " + cfg.kids.included) + (mode === "unit" && +cfg.kids.extraMinutes ? ", +" + extra * cfg.kids.extraMinutes + " мин" : ""), extra * cfg.kids.extraPrice]);
-    var st = staffExtra();
-    if (st) lines.push(["Ещё " + st + " " + plural(st, "аниматор", "аниматора", "аниматоров") + " (" + kidsCount(state.kids) + ")", st * (+cfg.kids.staffPrice || 0)]);
+    kidsExtras().forEach(function (e) { lines.push(["Ещё: " + e.t.toLowerCase() + (e.n > 1 ? " × " + e.n : "") + " (" + kidsCount(state.kids) + ")", e.n * e.price]); });
     if (promoActive()) lines.push(["Скидка за раннее бронирование −" + cfg.promo.percent + "%", -round100(program * cfg.promo.percent / 100)]);
     addonsNow().forEach(function (a) { if (state.addons[a.id]) lines.push([a.title, a.price]); });
     var z = find(cfg.zones, state.zone);
@@ -454,7 +461,7 @@
     ["#ageBlock", "Возраст ребёнка: введите, например, 4, и программы не по возрасту станут недоступны. Спрашивается только там, где у программ задан возраст", "inside"],
     ["#characters", "Составы добавляете, удаляете и настраиваете сами: фото, название, подпись и плашку «Чаще всего выбирают». Последняя карточка — для тех, кто не знает, что выбрать: заявка на подбор, цену назовёте сами"],
     ["#programs", "Свои программы: что входит и сколько длится. Цену задаёте для каждой программы и состава, а по длительности сайт сам считает, на сколько часов занят выезд с дорогой. Можно указать возраст: «от 6 лет»"],
-    [".kids", "Здесь включено «ещё аниматор на каждые 10 детей»: поставьте 11 и больше, в итоге появится второй аниматор, а часы, где свободен только один, закроются. Можно просто доплату за ребёнка или за время, а «детей» заменить на «гостей»"],
+    [".kids", "От количества детей можно добавлять что угодно. Здесь: от 11 ещё аниматор и по одному на каждые 10, от 20 ведущий, от 25 диджей. Поставьте 25 и посмотрите итог. Часы, где не хватает свободных выездов, закроются сами"],
     ["#step-2 .cal", "Цвет дня — загрузка: клиент сразу видит, где ещё много свободного времени", "inside"],
     ["#step-2 .times", "Часы работы и сколько выездов одновременно задаёте вы. Занятое время скрывается само — по заявкам с сайта и заказам по телефону", "inside"],
     ["#step-2 .price-card", "Наценки на праздничные даты, вечерние часы и популярное время настраиваете сами"],
@@ -619,10 +626,16 @@
     $("kidsLabel").textContent = "Количество " + (L ? L.toLowerCase() : "детей");
     var per = L ? " за каждого" : " за ребёнка", upTo = L ? "До " + inc + " — в цене" : "До " + inc + " " + plural(inc, "ребёнка", "детей", "детей") + " — в цене";
     if (state.pick) note = "До " + k.max + " на один праздник. Программу подберём под это количество.";
-    else if (mode === "staff" && +k.staffPer < k.max) note = "До " + k.staffPer + (L ? "" : " " + plural(+k.staffPer, "ребёнка", "детей", "детей")) + " — один аниматор. Дальше ещё один на каждые " + k.staffPer + (+k.staffPrice ? ", +" + rub(k.staffPrice) + " за каждого" : "") + ".";
     else if (mode === "unit" && inc < k.max && (+k.extraPrice || +k.extraMinutes)) note = upTo + ", дальше" + (+k.extraPrice ? " +" + rub(k.extraPrice) : "") + (+k.extraMinutes ? " +" + k.extraMinutes + " мин" : "") + per + ".";
-    else if (mode !== "none" && mode !== "staff" && +k.extraPrice > 0 && inc < k.max) note = upTo + ", дальше +" + rub(k.extraPrice) + per;
-    else note = (L ? "На цену не влияет" : "Количество детей на цену не влияет") + ", до " + k.max + " на один праздник.";
+    else if (mode !== "none" && +k.extraPrice > 0 && inc < k.max) note = upTo + ", дальше +" + rub(k.extraPrice) + per + ".";
+    else note = kidsRules().length ? "До " + k.max + " на один праздник." : (L ? "На цену не влияет" : "Количество детей на цену не влияет") + ", до " + k.max + " на один праздник.";
+    // правила: «От 11 детей: ещё аниматор, и ещё по одному на каждые 10, +2 500 ₽ за каждого.»
+    if (!state.pick) kidsRules().forEach(function (r) {
+      if (+r.from > k.max) return;
+      var q = Math.max(1, +r.qty || 1), each = +r.per > 0 || q > 1;
+      note += " От " + r.from + (L ? "" : " " + plural(+r.from, "ребёнка", "детей", "детей")) + ": ещё " + String(r.title).toLowerCase() + (q > 1 ? " × " + q : "") +
+        (+r.per > 0 ? ", и ещё " + (q > 1 ? "по " + q : "по одному") + " на каждые " + r.per : "") + (+r.price ? ", +" + rub(r.price) + (each ? " за каждого" : "") : "") + ".";
+    });
     $("kidsNote").textContent = note;
   }
 
@@ -768,7 +781,7 @@
     $("sumFacts").innerHTML = '<li class="' + (state.date && state.time ? "" : "muted") + '"><svg aria-hidden="true"><use href="#i-cal"/></svg>' + esc(when) + "</li>" +
       ((state.seen || 1) >= 3 ? '<li><svg aria-hidden="true"><use href="#i-pin"/></svg>' + esc(z.title || "") + "</li>" : "") +
       (state.age !== "" ? '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>Возраст: ' + esc(state.age) + "</li>" : "") +
-      '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>' + esc(kidsCount(state.kids)) + (staffExtra() ? ", " + (1 + staffExtra()) + " " + plural(1 + staffExtra(), "аниматор", "аниматора", "аниматоров") : "") + "</li>";
+      '<li><svg aria-hidden="true"><use href="#i-kids"/></svg>' + esc(kidsCount(state.kids)) + (kidsExtras().length ? ", ещё " + kidsExtras().map(function (e) { return e.t.toLowerCase() + (e.n > 1 ? " × " + e.n : ""); }).join(", ") : "") + "</li>";
     renderPriceCard();
   }
 
@@ -872,7 +885,7 @@
     });
     $("kidsPlus").addEventListener("click", function () { if (state.kids < cfg.kids.max) { state.kids++; renderKids(); kidsChanged(); } });
     // в режимах «минуты за каждого» и «доп. аниматор» от числа детей зависит, какие дни и часы свободны
-    function kidsChanged() { if (kidsMode() === "unit" || kidsMode() === "staff") renderCalendar(); renderTimes(); renderBar(); }
+    function kidsChanged() { if (kidsMode() === "unit" || kidsRules().some(function (r) { return r.team; })) renderCalendar(); renderTimes(); renderBar(); }
     ["nextBtn", "sumBtn"].forEach(function (id) { $(id).addEventListener("click", next); });
     $("backBtn").addEventListener("click", back);
     $("stepsNav").addEventListener("click", function (e) {

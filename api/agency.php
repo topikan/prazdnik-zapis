@@ -71,6 +71,18 @@ if ($a['slug'] === 'demo' && !setting_get('demo_stage1b')) {
     $a['cfg'] = $c;
     setting_set('demo_stage1b', ['at' => date('c')]);
 }
+// Демо, девятый шаг: от количества детей — ещё аниматор на каждые 10, ведущий от 20, диджей от 25
+if ($a['slug'] === 'demo' && setting_get('demo_stage1b') && !setting_get('demo_stage1c')) {
+    $c = $a['cfg'];
+    $k = is_array($c['kids'] ?? null) ? $c['kids'] : [];
+    unset($k['staffPer'], $k['staffPrice']);
+    $k['mode'] = 'none'; $k['max'] = 30;
+    $k['rules'] = [['title' => 'Аниматор', 'from' => 11, 'per' => 10, 'qty' => 1, 'price' => 2500, 'team' => true], ['title' => 'Ведущий', 'from' => 20, 'per' => 0, 'qty' => 1, 'price' => 3000, 'team' => true], ['title' => 'Диджей', 'from' => 25, 'per' => 0, 'qty' => 1, 'price' => 4000, 'team' => false]];
+    $c['kids'] = $k;
+    db()->prepare('UPDATE agencies SET config = ? WHERE id = ?')->execute([json_encode($c, JSON_UNESCAPED_UNICODE), (int)$a['id']]);
+    $a['cfg'] = $c;
+    setting_set('demo_stage1c', ['at' => date('c')]);
+}
 // Демо, седьмой шаг: новые возможности формы — возраст у программ дня рождения, «помогите подобрать», вопрос и подпись у кнопки
 if ($a['slug'] === 'demo' && !setting_get('demo_stage1')) {
     $c = $a['cfg'];

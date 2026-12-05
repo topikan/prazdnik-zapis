@@ -25,19 +25,34 @@ function order_span(array $cfg, string $programId, int $kids = 0, bool $pick = f
     $mins += kids_extra_minutes($cfg, $kids) + (int)($cfg['travelMinutes'] ?? 30);
     return max(1, (int)ceil($mins / 60));
 }
-// Как количество детей (гостей, квартир…) влияет на заказ: kids.mode
-// none — никак; extra — доплата за каждого сверх «входит»; unit — доплата и минуты за каждого сверх «входит»;
-// staff — до staffPer детей один аниматор, дальше ещё по одному за каждые staffPer: доплата и ещё один выезд в расписании
-function kids_mode(array $cfg): string { $m = $cfg['kids']['mode'] ?? 'extra'; return in_array($m, ['none', 'extra', 'unit', 'staff'], true) ? $m : 'extra'; }
+// Доплата за детей: kids.mode — none (никак), extra (доплата за каждого сверх «входит»), unit (доплата и минуты за каждого сверх «входит»).
+// Отдельно — правила kids.rules: что добавляется от количества детей (ещё аниматор, ведущий, диджей…)
+function kids_mode(array $cfg): string { $m = $cfg['kids']['mode'] ?? 'extra'; return in_array($m, ['none', 'extra', 'unit'], true) ? $m : ($m === 'staff' ? 'none' : 'extra'); }
 function kids_over(array $cfg, int $kids): int { return max(0, $kids - (int)($cfg['kids']['included'] ?? 0)); }
 function kids_extra_minutes(array $cfg, int $kids): int { return kids_mode($cfg) === 'unit' ? kids_over($cfg, $kids) * (int)($cfg['kids']['extraMinutes'] ?? 0) : 0; }
-function kids_staff_extra(array $cfg, int $kids): int {
-    if (kids_mode($cfg) !== 'staff') return 0;
-    $per = max(1, (int)($cfg['kids']['staffPer'] ?? 10));
-    return max(0, (int)ceil(max(1, $kids) / $per) - 1);
+// Правило: {title, from, per, qty, price, team}. С from детей добавляется qty штук, дальше ещё qty на каждые per детей (per 0 — один раз).
+// team — отдельный выезд (аниматор, ведущий): заказ займёт в расписании столько выездов. Старый режим staff читается как одно правило.
+function kids_rules(array $cfg): array {
+    $k = $cfg['kids'] ?? [];
+    if (($k['mode'] ?? '') === 'staff' && empty($k['rules'])) { $per = max(1, (int)($k['staffPer'] ?? 10)); return [['title' => 'Аниматор', 'from' => $per + 1, 'per' => $per, 'qty' => 1, 'price' => (int)($k['staffPrice'] ?? 0), 'team' => true]]; }
+    return is_array($k['rules'] ?? null) ? $k['rules'] : [];
 }
+function kids_rule_count(array $r, int $kids): int {
+    $from = max(1, (int)($r['from'] ?? 1)); if ($kids < $from) return 0;
+    $steps = (int)($r['per'] ?? 0) > 0 ? 1 + intdiv($kids - $from, (int)$r['per']) : 1;
+    return $steps * max(1, (int)($r['qty'] ?? 1));
+}
+// [[название, сколько, цена за штуку, отдельный выезд], …]
+function kids_extras(array $cfg, int $kids): array {
+    $out = [];
+    foreach (kids_rules($cfg) as $r) { $n = kids_rule_count($r, $kids); if ($n) $out[] = [(string)($r['title'] ?? ''), $n, (int)($r['price'] ?? 0), !empty($r['team'])]; }
+    return $out;
+}
+function kids_staff_extra(array $cfg, int $kids): int { $t = 0; foreach (kids_extras($cfg, $kids) as $e) if ($e[3]) $t += $e[1]; return $t; }
 function order_teams(array $cfg, int $kids, bool $pick = false): int { return $pick ? 1 : 1 + kids_staff_extra($cfg, $kids); }
 // Подпись счётчика: «детей», «гостей», «квартир» — как назвало агентство
+// «Ещё: ведущий (25 детей)», «Ещё: аниматор × 2 (25 детей)»
+function kids_extra_text(array $cfg, array $e, int $kids): string { return 'Ещё: ' . mb_strtolower($e[0]) . ($e[1] > 1 ? ' × ' . $e[1] : '') . ' (' . kids_count_text($cfg, $kids) . ')'; }
 function kids_label_cap(array $cfg): string { $l = trim((string)($cfg['kids']['label'] ?? '')); return $l === '' ? '' : mb_strtoupper(mb_substr($l, 0, 1)) . mb_substr($l, 1); }
 // «12 детей» или «Гостей: 12»: своё слово агентства не склоняем
 function kids_count_text(array $cfg, int $n): string { $L = kids_label_cap($cfg); return $L === '' ? $n . ' ' . plural_ru($n, 'ребёнок', 'ребёнка', 'детей') : $L . ': ' . $n; }
@@ -146,8 +161,7 @@ function calc_price(array $cfg, array $o, int $free): array {
     $extra = kids_over($cfg, (int)$o['kids']);
     if (($mode === 'extra' || $mode === 'unit') && $extra && (int)$cfg['kids']['extraPrice'] > 0)
         $lines[] = [kids_over_text($cfg, $extra) . ($mode === 'unit' && !empty($cfg['kids']['extraMinutes']) ? ', +' . ($extra * (int)$cfg['kids']['extraMinutes']) . ' мин' : ''), $extra * (int)$cfg['kids']['extraPrice']];
-    $staff = kids_staff_extra($cfg, (int)$o['kids']);
-    if ($staff) $lines[] = ['Ещё ' . $staff . ' ' . plural_ru($staff, 'аниматор', 'аниматора', 'аниматоров') . ' (' . kids_count_text($cfg, (int)$o['kids']) . ')', $staff * (int)($cfg['kids']['staffPrice'] ?? 0)];
+    foreach (kids_extras($cfg, (int)$o['kids']) as $e) $lines[] = [kids_extra_text($cfg, $e, (int)$o['kids']), $e[1] * $e[2]];
     if (!empty($cfg['promo']['percent']) && agency_today($cfg) <= ($cfg['promo']['until'] ?? '')) {
         $lines[] = ['Скидка за раннее бронирование −' . $cfg['promo']['percent'] . '%', -round100($program * $cfg['promo']['percent'] / 100)];
     }
@@ -368,10 +382,17 @@ function normalize_config(array $c, array &$err): array {
     $k = is_array($c['kids'] ?? null) ? $c['kids'] : [];
     $kmax = $int($k['max'] ?? 15, 1, 50, 15);
     $o['kids'] = ['included' => $int($k['included'] ?? 5, 0, $kmax, min(5, $kmax)), 'max' => $kmax, 'extraPrice' => $int($k['extraPrice'] ?? 0, 0, 100000, 0)];
-    $o['kids']['mode'] = in_array($k['mode'] ?? '', ['none', 'extra', 'unit', 'staff'], true) ? $k['mode'] : 'extra';
+    $rules = kids_rules(['kids' => $k]);   // старый режим staff превращается в правило
+    $o['kids']['mode'] = in_array($k['mode'] ?? '', ['none', 'extra', 'unit'], true) ? $k['mode'] : (($k['mode'] ?? '') === 'staff' ? 'none' : 'extra');
     $kl = $str($k['label'] ?? '', 30); if ($kl !== '') $o['kids']['label'] = $kl;
     if ($o['kids']['mode'] === 'unit') $o['kids']['extraMinutes'] = $int($k['extraMinutes'] ?? 0, 0, 120, 0);
-    if ($o['kids']['mode'] === 'staff') { $o['kids']['staffPer'] = $int($k['staffPer'] ?? 10, 1, 50, 10); $o['kids']['staffPrice'] = $int($k['staffPrice'] ?? 0, 0, 100000, 0); }
+    // что добавляется от количества детей: ведущий, ещё аниматор, диджей… — до 10 правил
+    $o['kids']['rules'] = [];
+    foreach ($list($rules, 10) as $r) {
+        $t = $str($r['title'] ?? '', 40); if ($t === '') continue;
+        $o['kids']['rules'][] = ['title' => $t, 'from' => $int($r['from'] ?? 1, 1, 500, 1), 'per' => $int($r['per'] ?? 0, 0, 500, 0), 'qty' => $int($r['qty'] ?? 1, 1, 10, 1),
+            'price' => $int($r['price'] ?? 0, 0, 1000000, 0), 'team' => !empty($r['team'])];
+    }
     // Спросить возраст ребёнка в начале и показывать только подходящие программы
     $o['askAge'] = !empty($c['askAge']);
     // «Не знаю, помогите подобрать»: заявка без персонажа и программы, время занимает minutes

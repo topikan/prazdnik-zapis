@@ -134,7 +134,7 @@ try {
         if ($i > 0 && !in_array($t, $times, true)) break; // после последнего часа работы — уже не важно
         if (free_teams($cfg, $occ, $o['date'], $t) < $teams) {
             if (is_mysql()) $pdo->rollBack(); else $pdo->exec('ROLLBACK');
-            fail($teams > 1 ? 'На это время не хватает свободных аниматоров (' . kids_count_text($cfg, $o['kids']) . '). Выберите другое время.' : 'Это время только что заняли. Выберите другое.', 409);
+            fail($teams > 1 ? 'На это время не хватает свободных выездов: на ' . kids_count_text($cfg, $o['kids']) . ' нужно ' . $teams . '. Выберите другое время.' : 'Это время только что заняли. Выберите другое.', 409);
         }
     }
 
@@ -146,7 +146,7 @@ try {
         json_out(['error' => 'Пока вы заполняли форму, цена на это время изменилась: теперь ' . number_format((int)$price['total'], 0, '', ' ') . ' ₽. Проверьте итог внизу и нажмите «Заказать» ещё раз.', 'priceChanged' => true, 'total' => $price['total']], 409);
     }
     $data = ($ocn ? ['occasion' => $ocn['id']] : []) + ['character' => $o['character'], 'program' => $o['program'], 'kids' => $o['kids'], 'addons' => $o['addons'], 'zone' => $o['zone'], 'children' => $children, 'comment' => $comment]
-        + ($pick ? ['pick' => true] : []) + ($age !== null ? ['age' => $age] : []) + ($answers ? ['answers' => $answers] : []) + ($teams > 1 ? ['teams' => $teams] : []);
+        + ($pick ? ['pick' => true] : []) + ($age !== null ? ['age' => $age] : []) + ($answers ? ['answers' => $answers] : []) + ($teams > 1 ? ['teams' => $teams] : []) + (($ex = $pick ? [] : kids_extras($cfg, $o['kids'])) ? ['extras' => array_map(function ($e) { return ['t' => $e[0], 'n' => $e[1]]; }, $ex)] : []);
     // токен для онлайн-предоплаты: знает только этот клиент, в базе хранится его хеш
     $payToken = bin2hex(random_bytes(24));
     $pdo->prepare('INSERT INTO orders (agency_id, visit_date, visit_time, span, teams, data, name, phone, address, total, price_lines, status, created_at, pay_token) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -169,5 +169,5 @@ if (random_int(1, 20) === 1) {
 // Ответ клиенту сразу, уведомления агентству — после, чтобы не задерживать страницу
 $prepay = prepay_online($a) ? prepay_amount($cfg, (int)$price['total']) : 0;
 respond_early(['ok' => true, 'id' => $id, 'total' => $price['total'], 'lines' => $price['lines'], 'payToken' => $prepay > 0 ? $payToken : '', 'prepay' => $prepay]);
-try { notify_order($a, $id, $o + ['occasion' => $ocn['title'] ?? '', 'age' => $age, 'answers' => $answers, 'teams' => $teams], (int)$price['total']); } catch (Throwable $e) { error_log('notify: ' . $e->getMessage()); }
+try { notify_order($a, $id, $o + ['occasion' => $ocn['title'] ?? '', 'age' => $age, 'answers' => $answers, 'teams' => $teams, 'extras' => $pick ? [] : kids_extras($cfg, $o['kids'])], (int)$price['total']); } catch (Throwable $e) { error_log('notify: ' . $e->getMessage()); }
 exit;

@@ -653,13 +653,15 @@
     var box = $("days"); box.innerHTML = "";
     var lead = (m.getDay() + 6) % 7;
     for (var i = 0; i < lead; i++) box.appendChild(el("span", "day empty"));
+    var freeN = 0, fullN = 0;
     var last = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     for (var d = 1; d <= last; d++) {
       var date = new Date(m.getFullYear(), m.getMonth(), d), key = iso(date);
       var b = el("button", "day", String(d)); b.type = "button"; b.dataset.date = key;
       if (date < start || date > end || date < first || !occHasDate(curOcc(), key)) { b.disabled = true; }
-      else if (!dayFree(key)) { b.disabled = true; b.classList.add("full"); b.setAttribute("aria-label", human(key) + ", всё занято"); }
+      else if (!dayFree(key)) { b.disabled = true; b.classList.add("full"); b.setAttribute("aria-label", human(key) + ", всё занято"); fullN++; }
       else {
+        freeN++;
         var lv = loadLevel(dayLoad(key));
         b.classList.add("d" + lv);
         b.setAttribute("aria-label", human(key) + ", " + ["", "много свободного времени", "половина времени занята", "почти всё время занято"][lv]);
@@ -668,6 +670,12 @@
       box.appendChild(b);
     }
     renderCalNote();
+    // много детей — нужно несколько выездов сразу; если в месяце таких часов нет, объясняем, почему всё серое
+    var need = teamsNeeded();
+    if (need > 1 && !freeN && fullN && $("calNote")) {
+      $("calNote").textContent = "На " + kidsCount(state.kids) + " нужно " + need + " " + plural(need, "выезд", "выезда", "выездов") + " одновременно, а в этом месяце столько свободных нет. Уменьшите количество или посмотрите другой месяц.";
+      $("calNote").hidden = false;
+    }
   }
   // Месяц пустой из-за дат повода (например, Новый год в феврале): объясняем и предлагаем другие поводы на эти даты
   var MONTHS_PREP = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"];
@@ -699,6 +707,9 @@
     var freeCount = slots.filter(function (s) { return s.free > 0; }).length;
     $("leftNote").hidden = freeCount > 3;
     $("leftNote").textContent = "На эту дату осталось " + freeCount + " " + plural(freeCount, "свободное окно", "свободных окна", "свободных окон");
+    // много детей — нужно несколько выездов сразу; если таких часов нет, объясняем почему всё серое
+    var need = teamsNeeded();
+    if (!freeCount && need > 1) $("leftNote").textContent = "На " + kidsCount(state.kids) + " нужно " + need + " " + plural(need, "выезд", "выезда", "выездов") + " одновременно, а на эту дату столько свободных нет. Выберите другой день или уменьшите количество.";
     var base = null;
     slots.forEach(function (s) { if (s.free > 0) { var p = calc(state.date, s.time); if (!base || p.total < base.total) base = p; } });
     slots.forEach(function (s) {
@@ -790,7 +801,11 @@
   // Можно ли уйти с шага n дальше; если нет — что сказать и куда показать
   function stepError(n) {
     if (n === 1 && askAgeNow() && state.age === "") return { msg: "Укажите, сколько лет ребёнку.", el: $("ageInput") };
-    if (n === 1 && !state.pick && state.character && !state.program && progsFor(state.character).length) return { msg: "Для " + state.age + " " + plural(+state.age, "года", "лет", "лет") + " у этого состава нет подходящей программы. Выберите другой состав" + (pickOn() ? " или «Не знаю, помогите подобрать»." : "."), el: $("characters") };
+    if (n === 1 && !state.pick && state.character && !state.program && progsFor(state.character).length) {
+      var yrs = state.age + " " + plural(+state.age, "года", "лет", "лет"), any = chars().some(function (c) { return progsFor(c.id).some(ageOk); });
+      return { msg: any ? "Для " + yrs + " у этого состава нет подходящей программы. Выберите другой состав" + (pickOn() ? " или «Не знаю, помогите подобрать»." : ".")
+        : "Для " + yrs + " подходящих программ нет. " + (pickOn() ? "Выберите «Не знаю, помогите подобрать», и мы предложим вариант." : "Позвоните нам, подберём вариант."), el: $("characters") };
+    }
     if (n === 1 && !state.pick && (!state.character || !state.program)) return { msg: "Выберите, кто приедет, и программу.", el: $("characters") };
     if (n === 2 && !state.date) return { msg: "Выберите дату в календаре.", el: $("days") };
     if (n === 2 && !state.time) return { msg: "Выберите время.", el: $("times") };

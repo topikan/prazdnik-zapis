@@ -127,7 +127,8 @@ function is_local_host(): bool { return (bool)preg_match('/^(localhost|127\.0\.0
 function fails_exceeded(string $kind, int $max, int $seconds, string $key = ''): bool {
     $st = db()->prepare('SELECT COUNT(*) FROM hits WHERE kind = ? AND key_hash = ? AND created_at > ?');
     $st->execute([$kind, client_key($key), date('Y-m-d H:i:s', time() - $seconds)]);
-    return (int)$st->fetchColumn() >= $max;
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    return $n >= $max;
 }
 function fail_hit(string $kind, string $key = ''): void {
     db()->prepare('INSERT INTO hits (kind, key_hash, created_at) VALUES (?, ?, ?)')->execute([$kind, client_key($key), date('Y-m-d H:i:s')]);
@@ -140,7 +141,9 @@ function rate_limit(string $kind, int $max, int $seconds, string $key = ''): voi
     $k = client_key($key);
     $st = $pdo->prepare('SELECT COUNT(*) FROM hits WHERE kind = ? AND key_hash = ? AND created_at > ?');
     $st->execute([$kind, $k, $since]);
-    if ((int)$st->fetchColumn() >= $max) fail('Слишком много попыток. Попробуйте через несколько минут.', 429);
+    // закрываем чтение до записи: в SQLite незакрытый запрос держит блокировку, и две одновременные заявки упирались друг в друга
+    $n = (int)$st->fetchColumn(); $st->closeCursor();
+    if ($n >= $max) fail('Слишком много попыток. Попробуйте через несколько минут.', 429);
     $pdo->prepare('INSERT INTO hits (kind, key_hash, created_at) VALUES (?, ?, ?)')->execute([$kind, $k, date('Y-m-d H:i:s')]);
     if (random_int(1, 50) === 1) $pdo->prepare('DELETE FROM hits WHERE created_at < ?')->execute([date('Y-m-d H:i:s', time() - 86400)]);
 }
